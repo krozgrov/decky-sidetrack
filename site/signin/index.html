@@ -3,7 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="referrer" content="no-referrer">
+  <!-- Apple's sign-in window needs to know which site opened it, or authorize() fails with
+       "Unauthorized". strict-origin sends only the origin, never the path; the fragment with the
+       code and tokens is never sent, and nothing is sent to the Deck's http:// address. -->
+  <meta name="referrer" content="strict-origin">
   <title>SideTracks · Sign in with Apple Music</title>
   <style>
     :root { color-scheme: dark; }

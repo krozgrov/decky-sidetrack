@@ -19,7 +19,7 @@ Apple only allows full-length Apple Music playback outside its own apps through 
 needs two things:
 
 1. **A developer token.** It identifies SideTracks to Apple. Users never see it: release builds
-   make a fresh one from SideTracks's MusicKit key and build it into `dist/index.js`
+   make a fresh one from SideTracks' MusicKit key and build it into `dist/index.js`
    (`tools/embed_developer_token.py`, run by the Build workflow's release job). Set it up once:
    - In the Apple Developer portal, register a **Media ID** with **MusicKit**, then create a key
      under **Keys** with **Media Services** linked to it. Download the `.p8` file (once only) and

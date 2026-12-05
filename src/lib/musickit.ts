@@ -122,3 +122,40 @@ export async function playItem(item: CatalogItem): Promise<void> {
   const key = item.kind.slice(0, -1); // songs -> song
   await instance.setQueue({ [key]: item.id, startPlaying: true });
 }
+
+export interface PlaybackCheck {
+  /** MusicKit JS loaded and configured with a developer token. */
+  musicKit: string;
+  /** MusicKit considers the user signed in (needed for full tracks). */
+  signedIn: boolean;
+  /** Widevine DRM in this browser (needed for full tracks on Linux). */
+  widevine: string;
+}
+
+/** Asks the browser for Widevine the way MusicKit does for Apple Music's encrypted audio. */
+async function widevineSupport(): Promise<string> {
+  if (!navigator.requestMediaKeySystemAccess) return "not supported (no EME)";
+  const audio = (robustness: string) => [
+    { initDataTypes: ["cenc"], audioCapabilities: [{ contentType: 'audio/mp4; codecs="mp4a.40.2"', robustness }] },
+  ];
+  for (const robustness of ["SW_SECURE_CRYPTO", ""]) {
+    try {
+      await navigator.requestMediaKeySystemAccess("com.widevine.alpha", audio(robustness));
+      return robustness ? `available (${robustness})` : "available";
+    } catch (e) {
+      if (robustness) continue;
+      return `not available (${e instanceof Error ? e.name || e.message : String(e)})`;
+    }
+  }
+  return "not available";
+}
+
+/** What full-length playback depends on, for Settings → Diagnostics. */
+export async function playbackCheck(): Promise<PlaybackCheck> {
+  const version = window.MusicKit?.version ? ` ${window.MusicKit.version}` : "";
+  return {
+    musicKit: instance ? `configured${version}` : window.MusicKit ? `loaded${version}, not configured` : "not loaded",
+    signedIn: !!instance?.isAuthorized,
+    widevine: await widevineSupport(),
+  };
+}

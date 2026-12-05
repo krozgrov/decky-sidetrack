@@ -48,6 +48,7 @@ export function SettingsTab() {
   const [apple, setApple] = useState<string | null>(null);
   const [diagError, setDiagError] = useState<string | null>(null);
   const [diagBusy, setDiagBusy] = useState(false);
+  const [playback, setPlayback] = useState<mk.PlaybackCheck | null>(null);
   const [userToken, setUserToken] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -71,13 +72,17 @@ export function SettingsTab() {
     const appleCheck = checkAppleReachable()
       .then(() => setApple("reachable"))
       .catch((e) => setApple(`unreachable (${errText(e)})`));
+    const playbackCheck = mk
+      .playbackCheck()
+      .then(setPlayback)
+      .catch(() => setPlayback(null));
     try {
       setDiag(await withTimeout(getDiagnostics(), 10000, "Plugin backend"));
     } catch (e) {
       setDiag(null);
       setDiagError(errText(e));
     }
-    await appleCheck;
+    await Promise.all([appleCheck, playbackCheck]);
     setDiagBusy(false);
   };
 
@@ -207,6 +212,20 @@ export function SettingsTab() {
           <PanelSectionRow>
             <div style={{ fontSize: 12, color: apple.startsWith("unreachable") ? "#ff6b6b" : undefined }}>
               Apple servers (via Decky): {apple}
+            </div>
+          </PanelSectionRow>
+        ) : null}
+        {playback ? (
+          <PanelSectionRow>
+            <div style={{ fontSize: 12, lineHeight: 1.5, wordBreak: "break-word" }}>
+              <div>MusicKit: {playback.musicKit}</div>
+              <div style={{ color: signedIn && !playback.signedIn ? "#ff6b6b" : undefined }}>
+                MusicKit signed in: {playback.signedIn ? "yes" : "no"}
+              </div>
+              <div style={{ color: playback.widevine.startsWith("available") ? undefined : "#ff6b6b" }}>
+                Widevine DRM: {playback.widevine}
+              </div>
+              <div style={{ opacity: 0.6 }}>Full-length songs need both. Otherwise songs play as 30-second previews.</div>
             </div>
           </PanelSectionRow>
         ) : null}

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build SideTracks's Apple MusicKit developer token into dist/index.js.
+"""Build SideTracks' Apple MusicKit developer token into dist/index.js.
 
 Run by the release workflow after `pnpm build`. Reads the MusicKit key from
 environment variables (GitHub Actions secrets), never from a file in the repo:
