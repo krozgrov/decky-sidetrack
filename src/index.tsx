@@ -58,8 +58,8 @@ function Content() {
 
   return (
     <>
-      <NowPlaying />
       <TabBar tab={tab} setTab={setTab} />
+      <NowPlaying />
       {tab === "podcasts" ? <PodcastsTab /> : null}
       {tab === "music" ? <MusicTab onOpenSettings={() => setTab("settings")} /> : null}
       {tab === "settings" ? <SettingsTab /> : null}
