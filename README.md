@@ -103,4 +103,4 @@ python3 -m unittest discover tests
 
 ## License
 
-BSD-3-Clause
+MIT
