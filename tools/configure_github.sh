@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Applies Sidetrack's GitHub repository settings: merge rules, security features,
-# Actions permissions, the "release" environment and the main-branch ruleset.
+# Applies Sidetrack's GitHub repository settings: the shared baseline from
+# github_baseline.sh (merge rules, security features, Actions permissions), then
+# Pages, the "release" environment and the main-branch ruleset with required checks.
 #
 # Run it on your own computer with the GitHub CLI logged in as the repo owner:
 #     gh auth login        # once
@@ -11,29 +12,11 @@ REPO="${REPO:-krozgrov/decky-sidetrack}"
 api() { gh api -H "Accept: application/vnd.github+json" "$@" >/dev/null; }
 step() { printf '• %s\n' "$*"; }
 
-step "Merging: squash only, PR title as commit title, auto-delete merged branches, allow auto-merge"
-api -X PATCH "repos/$REPO" \
-  -F allow_squash_merge=true -F allow_merge_commit=false -F allow_rebase_merge=false \
-  -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=PR_BODY \
-  -F delete_branch_on_merge=true -F allow_auto_merge=true -F allow_update_branch=true \
-  -F has_wiki=false -F has_projects=false
+step "Baseline: merging, security features, Actions permissions (tools/github_baseline.sh)"
+bash "$(dirname "$0")/github_baseline.sh" "$REPO"
 
-step "Security: secret scanning + push protection, Dependabot alerts and security updates, private vulnerability reporting"
-api -X PATCH "repos/$REPO" --input - <<'JSON'
-{"security_and_analysis": {
-  "secret_scanning": {"status": "enabled"},
-  "secret_scanning_push_protection": {"status": "enabled"}
-}}
-JSON
-api -X PUT "repos/$REPO/vulnerability-alerts"
-api -X PUT "repos/$REPO/automated-security-fixes"
-api -X PUT "repos/$REPO/private-vulnerability-reporting"
-
-step "Actions: read-only GITHUB_TOKEN by default, Actions may not approve pull requests"
-api -X PUT "repos/$REPO/actions/permissions/workflow" \
-  -f default_workflow_permissions=read -F can_approve_pull_request_reviews=false
-step "Actions: outside contributors' first workflow runs need approval"
-api -X PUT "repos/$REPO/actions/permissions/fork-pr-contributor-approval" -f approval_policy=all_external_contributors || true
+step "Wiki and projects: off"
+api -X PATCH "repos/$REPO" -F has_wiki=false -F has_projects=false
 
 step "Pages: publish from GitHub Actions (phone sign-in page)"
 api -X POST "repos/$REPO/pages" -f build_type=workflow 2>/dev/null || api -X PUT "repos/$REPO/pages" -f build_type=workflow
