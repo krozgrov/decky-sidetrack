@@ -1,0 +1,34 @@
+name: Bug report
+description: Something in Sidetrack doesn't work
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Sidetrack version
+      placeholder: e.g. v0.2.0
+    validations:
+      required: true
+  - type: dropdown
+    id: device
+    attributes:
+      label: Device
+      options: [Steam Deck LCD, Steam Deck OLED, Other SteamOS device]
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: In Sidetrack, open Settings → Run diagnostics and copy what it shows.
+      render: text
+  - type: markdown
+    attributes:
+      value: "Please don't paste sign-in tokens or anything from settings.json. Security problems: see SECURITY.md."
