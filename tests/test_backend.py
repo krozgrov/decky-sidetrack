@@ -23,10 +23,14 @@ import main  # noqa: E402
 # Modules known to be inside Decky Loader's frozen Python: imported by Decky
 # itself (see its backend/decky_loader and pyinstaller.spec hiddenimports).
 # Anything else may be missing on a real device and stops the backend loading.
-ALLOWED_IMPORTS = {
-    "asyncio", "json", "os", "ssl", "sys", "platform", "typing", "urllib.parse",
-    "logging", "time", "aiohttp", "certifi", "decky",
-}
+ALLOWED_IMPORTS = {"json", "os", "sys", "platform", "typing", "decky"}
+
+
+class FreshSettingsDir(unittest.TestCase):
+    """Each test gets its own empty Decky settings directory."""
+
+    def setUp(self):
+        decky.DECKY_PLUGIN_SETTINGS_DIR = tempfile.mkdtemp()
 
 
 class ImportGuardTests(unittest.TestCase):
@@ -41,61 +45,35 @@ class ImportGuardTests(unittest.TestCase):
         self.assertEqual(used - ALLOWED_IMPORTS, set(), "main.py imports modules Decky may not bundle")
 
 
-class HardeningTests(unittest.TestCase):
-    def test_rejects_non_web_urls(self):
-        for url in ("file:///etc/passwd", "ftp://x/feed", "/etc/passwd"):
-            with self.assertRaises(ValueError):
-                asyncio.run(main._get(url))
+class DeckyProtocolTests(FreshSettingsDir):
+    """Call every public method the way Decky does: positional args decoded from
+    JSON, and the result must survive json.dumps (Decky's socket response)."""
 
+    def test_public_methods_return_json(self):
+        import json
 
-@unittest.skipIf(main.aiohttp is None, "aiohttp not installed (pip install aiohttp certifi)")
-class FetchTests(unittest.IsolatedAsyncioTestCase):
-    """Exercise _get against a local HTTP server."""
-
-    async def asyncSetUp(self):
-        from aiohttp import web
-
-        async def feed(_):
-            return web.Response(body=b"<rss><channel><title>x</title></channel></rss>")
-
-        async def big(_):
-            return web.Response(body=b"x" * 2048)
-
-        async def missing(_):
-            return web.Response(status=404)
-
-        app = web.Application()
-        app.add_routes([web.get("/feed", feed), web.get("/big", big), web.get("/missing", missing)])
-        self.runner = web.AppRunner(app)
-        await self.runner.setup()
-        site = web.TCPSite(self.runner, "127.0.0.1", 0)
-        await site.start()
-        port = site._server.sockets[0].getsockname()[1]
-        self.base = f"http://127.0.0.1:{port}"
-
-    async def asyncTearDown(self):
-        await self.runner.cleanup()
-
-    async def test_fetch_feed_returns_text(self):
         p = main.Plugin()
-        self.assertIn("<title>x</title>", await p.fetch_feed(f"{self.base}/feed"))
+        pod = {"collectionId": 1, "title": "T", "artist": "A", "artwork": "", "feedUrl": "https://x/f"}
+        calls = {
+            "get_settings": [],
+            "set_setting": ["country", "gb"],
+            "get_subscriptions": [],
+            "subscribe": [pod],
+            "unsubscribe": ["https://x/f"],
+            "get_progress": [["a"]],
+            "save_progress": ["a", 30.5],
+            "get_diagnostics": [],
+        }
+        public = {n for n in dir(main.Plugin) if not n.startswith("_") and callable(getattr(main.Plugin, n))}
+        self.assertEqual(public, set(calls), "update this test when adding backend methods")
+        for name, args in calls.items():
+            args = json.loads(json.dumps(args))
+            json.dumps(asyncio.run(getattr(p, name)(*args)))
 
-    async def test_size_cap(self):
-        old = main.MAX_RESPONSE_BYTES
-        main.MAX_RESPONSE_BYTES = 1024
-        try:
-            with self.assertRaises(ValueError):
-                await main._get(f"{self.base}/big")
-        finally:
-            main.MAX_RESPONSE_BYTES = old
 
-    async def test_http_errors_raise(self):
-        with self.assertRaises(Exception):
-            await main._get(f"{self.base}/missing")
-
-
-class PluginTests(unittest.TestCase):
+class PluginTests(FreshSettingsDir):
     def setUp(self):
+        super().setUp()
         self.p = main.Plugin()
         asyncio.run(self.p._main())
 
@@ -116,7 +94,7 @@ class PluginTests(unittest.TestCase):
         self.assertEqual(run(self.p.unsubscribe("https://x/feed")), [])
 
     def test_settings_live_in_decky_plugin_settings_dir(self):
-        self.assertTrue(self.p.settings_path.startswith(_tmp))
+        self.assertTrue(self.p.settings_path.startswith(decky.DECKY_PLUGIN_SETTINGS_DIR))
 
     def test_set_setting_guards(self):
         self.assertTrue(asyncio.run(self.p.set_setting("volume", 0.5)))
@@ -124,13 +102,12 @@ class PluginTests(unittest.TestCase):
         self.assertFalse(asyncio.run(self.p.set_setting("bogus", 1)))
 
 
-class EarlyCallTests(unittest.TestCase):
+class EarlyCallTests(FreshSettingsDir):
     def test_methods_work_before_main(self):
         p = main.Plugin()  # _main not awaited yet
         self.assertEqual(asyncio.run(p.get_settings())["country"], "us")
         diag = asyncio.run(p.get_diagnostics())
         self.assertEqual(diag["backend"], "ok")
-        self.assertIn("importErrors", diag)
 
 
 if __name__ == "__main__":

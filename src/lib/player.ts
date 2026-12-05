@@ -3,6 +3,7 @@
  * context, so audio keeps playing after the Quick Access Menu is closed and
  * while a game runs.
  */
+import { getExternalResourceURL } from "@decky/api";
 import { saveProgress, setSetting } from "./backend";
 import * as mk from "./musickit";
 
@@ -37,6 +38,7 @@ class Player {
   private listeners = new Set<Listener>();
   private lastSaved = 0;
   private mkBound = false;
+  private proxied = false;
   state: PlayerState = {
     track: null,
     playing: false,
@@ -69,9 +71,19 @@ class Player {
       const t = this.state.track;
       if (t?.source === "podcast") saveProgress(t.id, 0);
     });
-    a.addEventListener("error", () =>
-      this.set({ playing: false, buffering: false, error: "Could not play this audio stream" }),
-    );
+    a.addEventListener("error", () => {
+      // The Steam UI may refuse some external media. Retry once through Decky's
+      // own media proxy, which Decky documents as the way to play streams.
+      const t = this.state.track;
+      if (t?.url && !this.proxied) {
+        this.proxied = true;
+        const at = a.currentTime || t.startAt || 0;
+        console.warn("[apple-music] direct playback failed, retrying via Decky proxy", a.error);
+        this.load(getExternalResourceURL(t.url), at);
+        return;
+      }
+      this.set({ playing: false, buffering: false, error: "Could not play this audio stream" });
+    });
   }
 
   subscribe(fn: Listener): () => void {
@@ -134,14 +146,20 @@ class Player {
     if (this.state.track?.source === "applemusic") mk.get()?.stop();
     this.persist(true);
     this.set({ track, position: track.startAt ?? 0, duration: track.duration ?? 0, error: null, buffering: true });
-    this.audio.src = track.url ?? "";
-    this.audio.volume = this.state.volume;
+    this.proxied = false;
     this.audio.playbackRate = track.source === "podcast" ? this.state.rate : 1;
-    if (track.startAt) {
+    await this.load(track.url ?? "", track.startAt ?? 0);
+  }
+
+  private async load(src: string, startAt: number) {
+    this.audio.src = src;
+    this.audio.volume = this.state.volume;
+    this.audio.playbackRate = this.state.track?.source === "podcast" ? this.state.rate : 1;
+    if (startAt) {
       this.audio.addEventListener(
         "loadedmetadata",
         () => {
-          this.audio.currentTime = track.startAt ?? 0;
+          this.audio.currentTime = startAt;
         },
         { once: true },
       );
@@ -149,7 +167,13 @@ class Player {
     try {
       await this.audio.play();
     } catch (e) {
-      this.set({ playing: false, buffering: false, error: String(e) });
+      // A failing source also fires the element's "error" event, which owns the
+      // proxy retry and the final message. AbortError means a newer load replaced
+      // this one. Anything else (e.g. NotAllowedError) is reported here.
+      const name = e instanceof DOMException ? e.name : "";
+      if (name !== "NotSupportedError" && name !== "AbortError") {
+        this.set({ playing: false, buffering: false, error: String(e) });
+      }
     }
   }
 

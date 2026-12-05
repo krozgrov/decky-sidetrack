@@ -1,7 +1,7 @@
 import { ButtonItem, DropdownItem, PanelSection, PanelSectionRow, TextField } from "@decky/ui";
 import { toaster } from "@decky/api";
 import { useEffect, useState } from "react";
-import { Diagnostics, getDiagnostics, getSettings, setSetting, Settings, withTimeout } from "../lib/backend";
+import { checkAppleReachable, Diagnostics, getDiagnostics, getSettings, setCountry, setSetting, Settings, withTimeout } from "../lib/backend";
 import * as mk from "../lib/musickit";
 
 const DEFAULTS: Settings = {
@@ -30,6 +30,7 @@ export function SettingsTab() {
   const [s, setS] = useState<Settings | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [diag, setDiag] = useState<Diagnostics | null>(null);
+  const [apple, setApple] = useState<string | null>(null);
   const [diagError, setDiagError] = useState<string | null>(null);
   const [diagBusy, setDiagBusy] = useState(false);
   const [devToken, setDevToken] = useState("");
@@ -54,14 +55,18 @@ export function SettingsTab() {
   const runDiagnostics = async () => {
     setDiagBusy(true);
     setDiagError(null);
+    setApple("checking…");
+    const appleCheck = checkAppleReachable()
+      .then(() => setApple("reachable"))
+      .catch((e) => setApple(`unreachable (${errText(e)})`));
     try {
-      setDiag(await withTimeout(getDiagnostics(), 25000, "Plugin backend"));
+      setDiag(await withTimeout(getDiagnostics(), 10000, "Plugin backend"));
     } catch (e) {
       setDiag(null);
       setDiagError(errText(e));
-    } finally {
-      setDiagBusy(false);
     }
+    await appleCheck;
+    setDiagBusy(false);
   };
 
   if (!s) {
@@ -119,6 +124,7 @@ export function SettingsTab() {
             selectedOption={s.country}
             onChange={(o) => {
               setSetting("country", o.data);
+              setCountry(o.data);
               setS({ ...s, country: o.data });
             }}
           />
@@ -174,21 +180,19 @@ export function SettingsTab() {
             </div>
           </PanelSectionRow>
         ) : null}
+        {apple ? (
+          <PanelSectionRow>
+            <div style={{ fontSize: 12, color: apple.startsWith("unreachable") ? "#ff6b6b" : undefined }}>
+              Apple servers (via Decky): {apple}
+            </div>
+          </PanelSectionRow>
+        ) : null}
         {diag ? (
           <PanelSectionRow>
             <div style={{ fontSize: 12, lineHeight: 1.5, wordBreak: "break-word" }}>
               <div>Backend: {diag.backend}</div>
               <div>Python: {diag.python}</div>
               <div>System: {diag.platform}</div>
-              <div>CA certificates: {diag.caCerts}</div>
-              <div style={{ color: diag.appleReachable ? undefined : "#ff6b6b" }}>
-                Apple servers: {diag.appleReachable ? "reachable" : `unreachable (${diag.appleError})`}
-              </div>
-              {Object.entries(diag.importErrors ?? {}).map(([mod, err]) => (
-                <div key={mod} style={{ color: "#ff6b6b" }}>
-                  Missing module {mod}: {err}
-                </div>
-              ))}
               <div style={{ opacity: 0.6 }}>Settings file: {diag.settingsPath}</div>
             </div>
           </PanelSectionRow>

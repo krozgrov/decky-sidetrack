@@ -1,5 +1,8 @@
 import { callable } from "@decky/api";
+import { fetchFeed } from "./apple";
 import { parseFeed } from "./feed";
+
+export { checkAppleReachable, searchPodcasts, searchSongs, setCountry, topPodcasts } from "./apple";
 
 export interface Podcast {
   collectionId: number;
@@ -52,9 +55,6 @@ export interface Settings {
 export const getSettings = callable<[], Settings>("get_settings");
 export const setSetting = callable<[key: keyof Settings, value: unknown], boolean>("set_setting");
 
-export const searchPodcasts = callable<[term: string, limit?: number], Podcast[]>("search_podcasts");
-export const topPodcasts = callable<[limit?: number], Podcast[]>("top_podcasts");
-export const fetchFeed = callable<[feedUrl: string], string>("fetch_feed");
 export const getProgress = callable<[guids: string[]], Record<string, number>>("get_progress");
 
 export const getSubscriptions = callable<[], Podcast[]>("get_subscriptions");
@@ -62,7 +62,7 @@ export const subscribe = callable<[podcast: Podcast], Podcast[]>("subscribe");
 export const unsubscribe = callable<[feedUrl: string], Podcast[]>("unsubscribe");
 export const saveProgress = callable<[guid: string, seconds: number], boolean>("save_progress");
 
-/** Fetch a feed through the backend, parse it here, and attach resume positions. */
+/** Fetch a feed via Decky, parse it here, and attach resume positions from the backend. */
 export async function loadFeed(feedUrl: string, limit = 60): Promise<Feed> {
   const feed = parseFeed(await fetchFeed(feedUrl), limit);
   const progress = await getProgress(feed.episodes.map((e) => e.guid));
@@ -70,17 +70,12 @@ export async function loadFeed(feedUrl: string, limit = 60): Promise<Feed> {
   return feed;
 }
 
-export const searchSongs = callable<[term: string, limit?: number], Song[]>("search_songs");
 
 export interface Diagnostics {
   backend: string;
   python: string;
   platform: string;
   settingsPath: string;
-  caCerts: number;
-  appleReachable: boolean;
-  appleError?: string;
-  importErrors: Record<string, string>;
 }
 
 export const getDiagnostics = callable<[], Diagnostics>("get_diagnostics");

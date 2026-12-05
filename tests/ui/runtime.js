@@ -1,0 +1,79 @@
+// Stand-ins for what the Steam client and Decky Loader provide at runtime:
+// window.SP_REACT / SP_JSX / SP_REACTDOM (Steam's React), window.DFL (@decky/ui)
+// and the loader API that @decky/api connects to.
+import * as React from "react";
+import * as JSX from "react/jsx-runtime";
+import * as ReactDOM from "react-dom";
+import { createRoot } from "react-dom/client";
+
+const h = React.createElement;
+const omit = (props, ...keys) => {
+  const out = { ...props };
+  for (const k of keys) delete out[k];
+  return out;
+};
+
+const DFL = {
+  staticClasses: { Title: "title" },
+  PanelSection: ({ title, children }) =>
+    h("section", { "data-panel": title ?? "" }, title ? h("h2", null, title) : null, children),
+  PanelSectionRow: ({ children }) => h("div", { className: "row" }, children),
+  ButtonItem: ({ onClick, disabled, children }) => h("button", { onClick, disabled }, children),
+  DialogButton: ({ onClick, disabled, children, style }) => h("button", { onClick, disabled, style }, children),
+  Focusable: (props) => h("div", omit(props, "flow-children", "onActivate", "onCancel"), props.children),
+  Spinner: () => h("span", { className: "spinner" }, "…"),
+  TextField: ({ label, value, onChange, onKeyDown, bIsPassword, description }) =>
+    h(
+      "label",
+      null,
+      label,
+      h("input", { "aria-label": label, value, onChange, onKeyDown, type: bIsPassword ? "password" : "text" }),
+      description ? h("small", null, description) : null,
+    ),
+  SliderField: ({ label, value, min, max, step, onChange }) =>
+    h("label", null, h("span", { className: "slider-label" }, label),
+      h("input", { type: "range", "aria-label": String(label), value, min, max, step,
+        onChange: (e) => onChange?.(Number(e.target.value)) })),
+  DropdownItem: ({ label, rgOptions, selectedOption, onChange }) =>
+    h("label", null, label,
+      h("select", { "aria-label": label, value: selectedOption,
+        onChange: (e) => onChange?.(rgOptions.find((o) => String(o.data) === e.target.value)) },
+        rgOptions.map((o) => h("option", { key: o.data, value: o.data }, o.label)))),
+};
+
+window.SP_REACT = React;
+window.SP_JSX = JSX;
+window.SP_REACTDOM = ReactDOM;
+window.DFL = DFL;
+window.__toasts = [];
+
+window.__DECKY_SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED_deckyLoaderAPIInit = {
+  connect(version, name) {
+    const call = async (method, ...args) => {
+      const r = await window.__pyCall(method, args);
+      if (!r.success) throw new Error(r.res);
+      return r.res;
+    };
+    const proxy = (url) => `http://127.0.0.1:1337/fetch?auth=test&fetch_url=${encodeURIComponent(url)}`;
+    return {
+      _version: version,
+      _name: name,
+      call,
+      callable: (method) => (...args) => call(method, ...args),
+      addEventListener: (_e, l) => l,
+      removeEventListener: () => {},
+      toaster: { toast: (t) => window.__toasts.push(t) },
+      getExternalResourceURL: proxy,
+      fetchNoCors: (url, init) => fetch(proxy(url), { ...init, credentials: "include" }),
+      useQuickAccessVisible: () => true,
+    };
+  },
+};
+
+window.__mount = async (src) => {
+  const mod = await import(src);
+  const plugin = mod.default();
+  window.__plugin = plugin;
+  const root = createRoot(document.getElementById("root"));
+  root.render(h("div", null, plugin.titleView, plugin.content));
+};

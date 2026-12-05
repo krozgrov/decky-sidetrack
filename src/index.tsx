@@ -1,20 +1,20 @@
 import { definePlugin } from "@decky/api";
 import { Focusable, DialogButton, PanelSection, PanelSectionRow, staticClasses } from "@decky/ui";
-import { useState } from "react";
+import { ReactElement, useState } from "react";
 import { FaMusic, FaPodcast, FaCog } from "react-icons/fa";
 import { SiApplemusic } from "react-icons/si";
 import { MusicTab } from "./components/MusicTab";
 import { NowPlaying } from "./components/NowPlaying";
 import { PodcastsTab } from "./components/PodcastsTab";
 import { initMusicKitFromSettings, SettingsTab } from "./components/SettingsTab";
-import { getSettings } from "./lib/backend";
+import { getSettings, setCountry } from "./lib/backend";
 import { player } from "./lib/player";
 
 type Tab = "podcasts" | "music" | "settings";
 let lastTab: Tab = "podcasts";
 
 function TabBar({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
-  const items: [Tab, JSX.Element, string][] = [
+  const items: [Tab, ReactElement, string][] = [
     ["podcasts", <FaPodcast />, "Podcasts"],
     ["music", <FaMusic />, "Music"],
     ["settings", <FaCog />, "Settings"],
@@ -72,6 +72,7 @@ export default definePlugin(() => {
   // Restore volume / speed and, if configured, warm up MusicKit in the background.
   getSettings()
     .then((s) => {
+      setCountry(s.country);
       player.setVolume(s.volume ?? 0.8, false);
       player.setRate(s.playbackRate ?? 1, false);
       return initMusicKitFromSettings(s);

@@ -51,8 +51,9 @@ needs two things:
    python3 tools/generate_developer_token.py --team-id TEAMID --key-id KEYID --key AuthKey_KEYID.p8
    ```
    Paste the token into the plugin's **Settings** tab. It lasts up to 180 days.
-2. **Your Apple Music sign-in.** Press **Connect Apple Music**. If the Apple sign-in window can't open in
-   Game Mode, sign in once from Desktop Mode, or paste a Music User Token into the optional field.
+2. **Your Apple Music sign-in.** Apple's sign-in popup is not expected to open inside Game Mode
+   (see `docs/DECKY_PLATFORM_NOTES.md`). For now, paste a Music User Token into the optional field.
+   A phone sign-in with a QR code is planned.
 
 **Known limitation:** Apple Music tracks are DRM-protected (Widevine on Linux). Whether the Steam
 client's built-in Chromium can decrypt them depends on the Steam client build. If full tracks fail with a
@@ -66,23 +67,25 @@ feed.
 
 ```
 Quick Access Menu (React, @decky/ui)
- ├─ Podcasts tab ──► Python backend ──► iTunes Search / Lookup API, Apple top charts, RSS feeds
- │                  (feed XML parsed in the UI)
- ├─ Music tab ─────► Python backend ──► iTunes Search (previews)
+ ├─ Podcasts tab ──► Decky fetchNoCors ──► iTunes Search / Lookup, Apple top charts, RSS feeds
+ │                   (feed XML parsed in the UI)
+ ├─ Music tab ─────► Decky fetchNoCors ──► iTunes Search (previews)
  │                └► MusicKit JS v3 (full catalog, needs tokens)
- └─ Player (module-level HTMLAudioElement / MusicKit, survives menu close)
-                     Python backend ──► settings.json (library, resume positions, tokens)
+ ├─ Player (module-level HTMLAudioElement, Decky media proxy fallback; or MusicKit)
+ └─ Python backend (main.py) ──► settings.json (library, resume positions, tokens)
 ```
 
 | Path | What it does |
 |---|---|
-| `main.py` | Backend: Apple podcast and song search, feed fetching, settings and resume storage |
+| `main.py` | Backend: stores settings, podcast library and resume positions |
+| `src/lib/apple.ts` | Apple search, charts and feeds via Decky's `fetchNoCors` |
 | `src/lib/feed.ts` | Parses podcast RSS feeds with the browser's XML parser |
 | `src/lib/player.ts` | Playback engine shared by podcasts, previews and MusicKit |
 | `src/lib/musickit.ts` | Loads and wraps MusicKit JS |
 | `src/components/*` | Quick Access Menu UI |
 | `tools/generate_developer_token.py` | Makes a MusicKit developer token from your `.p8` key |
-| `tests/` | Backend unit tests (`pip install -r requirements-dev.txt && python3 -m unittest discover tests`) |
+| `tests/` | Backend unit tests and the end-to-end UI harness (`tests/ui`) |
+| `docs/DECKY_PLATFORM_NOTES.md` | Decky and Steam platform rules this plugin follows, with sources |
 
 Settings are stored in `~/homebrew/settings/decky-apple-music/settings.json`. Your developer and user
 tokens are stored there in plain text, so treat that file like a password.
@@ -94,6 +97,7 @@ pnpm install
 pnpm watch          # rebuild on change
 pnpm typecheck
 python3 -m unittest discover tests
+pnpm build && pnpm build:harness && pnpm test:ui   # end-to-end harness in Chromium
 ```
 
 ## Roadmap
