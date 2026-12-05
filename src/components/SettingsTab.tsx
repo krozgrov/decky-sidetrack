@@ -130,11 +130,11 @@ export function SettingsTab() {
           />
         </PanelSectionRow>
       </PanelSection>
-      <PanelSection title="Apple Music account (experimental)">
+      <PanelSection title="Full-length Apple Music (optional, experimental)">
         <PanelSectionRow>
           <div style={{ fontSize: 12, opacity: 0.75 }}>
-            Full-length playback needs an Apple Music subscription and a MusicKit developer token. See the
-            README for how to generate one. Podcasts and previews work without this.
+            Not needed for 30-second previews or podcasts. Full songs need an Apple Music subscription and an
+            Apple Developer (MusicKit) token. See the README for how to create one.
           </div>
         </PanelSectionRow>
         <PanelSectionRow>
@@ -155,7 +155,12 @@ export function SettingsTab() {
           />
         </PanelSectionRow>
         <PanelSectionRow>
-          <ButtonItem layout="below" disabled={busy || !devToken.trim()} onClick={connect}>
+          <ButtonItem
+            layout="below"
+            disabled={busy || !devToken.trim()}
+            onClick={connect}
+            description={devToken.trim() ? undefined : "Paste a developer token above to enable."}
+          >
             {busy ? "Connecting…" : authorized ? "Reconnect" : "Connect Apple Music"}
           </ButtonItem>
         </PanelSectionRow>

@@ -2,7 +2,7 @@ import { callable } from "@decky/api";
 import { fetchFeed } from "./apple";
 import { parseFeed } from "./feed";
 
-export { checkAppleReachable, searchPodcasts, searchSongs, setCountry, topPodcasts } from "./apple";
+export { checkAppleReachable, searchPodcasts, searchSongs, setCountry, topPodcasts, topSongs } from "./apple";
 
 export interface Podcast {
   collectionId: number;

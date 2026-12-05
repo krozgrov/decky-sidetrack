@@ -18,7 +18,8 @@ const DFL = {
   PanelSection: ({ title, children }) =>
     h("section", { "data-panel": title ?? "" }, title ? h("h2", null, title) : null, children),
   PanelSectionRow: ({ children }) => h("div", { className: "row" }, children),
-  ButtonItem: ({ onClick, disabled, children }) => h("button", { onClick, disabled }, children),
+  ButtonItem: ({ onClick, disabled, children, description }) =>
+    h("div", null, h("button", { onClick, disabled }, children), description ? h("small", null, description) : null),
   DialogButton: ({ onClick, disabled, children, style }) => h("button", { onClick, disabled, style }, children),
   Focusable: (props) => h("div", omit(props, "flow-children", "onActivate", "onCancel"), props.children),
   Spinner: () => h("span", { className: "spinner" }, "…"),

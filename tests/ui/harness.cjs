@@ -43,8 +43,12 @@ function fixtureFor(url) {
   if (u.host === "itunes.apple.com" && u.pathname === "/search") {
     return json(u.searchParams.get("media") === "music" ? "song-search.json" : "podcast-search.json");
   }
-  if (u.host === "itunes.apple.com" && u.pathname === "/lookup") return json("lookup.json");
-  if (u.host === "rss.applemarketingtools.com") return json("top-chart.json");
+  if (u.host === "itunes.apple.com" && u.pathname === "/lookup") {
+    return json(u.searchParams.get("entity") === "podcast" ? "lookup.json" : "song-lookup.json");
+  }
+  if (u.host === "rss.applemarketingtools.com") {
+    return json(u.pathname.includes("/music/most-played/") ? "top-songs.json" : "top-chart.json");
+  }
   if (u.host === "feeds.example.com") {
     return { status: 200, contentType: "application/rss+xml", body: fs.readFileSync(path.join(FIX, "feed.xml")) };
   }
@@ -170,12 +174,29 @@ const scenarios = {
     await tab(ctx.page, "Settings");
     await ctx.page.getByLabel("Store country").waitFor();
     await ctx.page.getByText("Connect Apple Music", { exact: true }).waitFor();
+    if (!(await ctx.page.getByRole("button", { name: "Connect Apple Music" }).isDisabled())) {
+      throw new Error("connect should stay disabled without a developer token");
+    }
+    await ctx.page.getByText("Paste a developer token above to enable.").waitFor();
+    await ctx.page.getByText(/Not needed for 30-second previews or podcasts/).waitFor();
     await ctx.page.getByRole("button", { name: "Run diagnostics" }).click();
     await ctx.page.getByText("Backend: ok").waitFor();
     await ctx.page.getByText("Apple servers (via Decky): reachable").waitFor();
     await ctx.page.getByLabel("Store country").selectOption("gb");
     await ctx.page.waitForTimeout(300);
     if (ctx.backend.settingsFile().country !== "gb") throw new Error("country not saved by backend");
+    return ctx;
+  },
+
+  async "music tab opens with Top Songs and one tap plays a preview (no account)"(browser) {
+    const ctx = await startPlugin(browser);
+    await tab(ctx.page, "Music");
+    await ctx.page.getByText("Previews need no account. Tap any song below, or search.").waitFor();
+    await ctx.page.getByText("Chart Song One").click();
+    await ctx.page.getByText("Chart Artist · Apple Music · 30s preview").waitFor();
+    await waitForPlayback(ctx.page);
+    if (!ctx.hits.direct.some((u) => u.includes("preview-701"))) throw new Error("preview was not requested");
+    if (await ctx.page.getByText("Not a track").count()) throw new Error("non-track lookup result shown");
     return ctx;
   },
 
