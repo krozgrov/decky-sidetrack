@@ -19,7 +19,7 @@ import { developerToken } from "../lib/token";
 
 const DEFAULTS: Settings = {
   country: "us",
-  signinPageUrl: "https://krozgrov.github.io/decky-apple-music/signin/",
+  signinPageUrl: "https://krozgrov.github.io/decky-sidetrack/signin/",
   subscriptions: [],
   volume: 0.8,
   playbackRate: 1,

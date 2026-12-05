@@ -1,6 +1,7 @@
 """Offline tests for the backend. Run: python3 -m unittest discover tests"""
 import ast
 import asyncio
+import json
 import os
 import sys
 import tempfile
@@ -219,6 +220,25 @@ class PluginTests(FreshSettingsDir):
         self.assertTrue(asyncio.run(self.p.set_setting("volume", 0.5)))
         self.assertFalse(asyncio.run(self.p.set_setting("progress", {})))
         self.assertFalse(asyncio.run(self.p.set_setting("bogus", 1)))
+
+
+class RenameMigrationTests(unittest.TestCase):
+    def test_settings_from_the_old_plugin_folder_are_imported(self):
+        root = tempfile.mkdtemp()
+        old = os.path.join(root, main.OLD_PLUGIN_FOLDER)
+        os.makedirs(old)
+        with open(os.path.join(old, "settings.json"), "w", encoding="utf-8") as f:
+            json.dump({"musicUserToken": "kept", "signinPageUrl": main.OLD_SIGNIN_PAGE_URL,
+                       "subscriptions": [{"feedUrl": "https://x/f"}]}, f)
+        decky.DECKY_PLUGIN_SETTINGS_DIR = os.path.join(root, "decky-sidetrack")
+        p = main.Plugin()
+        s = asyncio.run(p.get_settings())
+        self.assertEqual(s["musicUserToken"], "kept")
+        self.assertEqual(len(s["subscriptions"]), 1)
+        self.assertEqual(s["signinPageUrl"], main.DEFAULT_SETTINGS["signinPageUrl"])
+        self.assertIn("decky-sidetrack", s["signinPageUrl"])
+        asyncio.run(p.save_progress("g", 60))  # first save writes the new folder
+        self.assertTrue(os.path.exists(os.path.join(root, "decky-sidetrack", "settings.json")))
 
 
 class EarlyCallTests(FreshSettingsDir):

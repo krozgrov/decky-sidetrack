@@ -14,7 +14,7 @@ Dependabot uses `chore(deps)` and `chore(actions)`.
 ## Releases
 Bump `version` in package.json in a PR (e.g. `chore: release v0.2.0`) and merge it. The Build
 workflow on `main` sees a version with no release yet, creates tag `vX.Y.Z` and publishes a
-GitHub Release with `decky-apple-music.zip`. Pushing a `vX.Y.Z` tag by hand also works.
+GitHub Release with `decky-sidetrack.zip`. Pushing a `vX.Y.Z` tag by hand also works.
 
 ## Decky platform rules
 Read `docs/DECKY_PLATFORM_NOTES.md` before changing networking, the backend or playback.
