@@ -10,7 +10,7 @@ environment variables (GitHub Actions secrets), never from a file in the repo:
 
 Prints only the expiry date, never the token.
 
-    pip install "pyjwt[crypto]"
+    pip install --require-hashes -r tools/requirements-release.txt
     python3 tools/embed_developer_token.py dist/index.js
 """
 import os

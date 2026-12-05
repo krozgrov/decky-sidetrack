@@ -124,7 +124,7 @@ class Plugin:
             with open(path, "r", encoding="utf-8") as f:
                 self.settings.update(json.load(f))
         except FileNotFoundError:
-            pass
+            pass  # first run: no settings saved yet, keep defaults
         except Exception as e:  # corrupt file: keep defaults
             decky.logger.error(f"Failed to read settings: {e}")
         if self.settings.get("signinPageUrl") == OLD_SIGNIN_PAGE_URL:
