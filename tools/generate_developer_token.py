@@ -8,7 +8,8 @@ Download the .p8 file and note its Key ID and your Team ID.
     pip install "pyjwt[crypto]"
     python3 generate_developer_token.py --team-id ABCDE12345 --key-id XYZ987 --key AuthKey_XYZ987.p8
 
-Paste the printed token into the plugin's Settings tab. Tokens are valid for up
+For testing only: put the printed token in settings.json as "musicDeveloperToken".
+Release builds make their own (tools/embed_developer_token.py). Tokens are valid for up
 to 180 days (Apple's maximum). Never share the .p8 file or commit it to git.
 """
 import argparse

@@ -18,13 +18,22 @@ ssh deck@steamdeck 'sudo systemctl restart plugin_loader'
 Apple only allows full-length Apple Music playback outside its own apps through **MusicKit JS**, which
 needs two things:
 
-1. **A developer token.** This needs an [Apple Developer](https://developer.apple.com) membership.
-   Create a key with the MusicKit service, download the `.p8` file, then on a PC run:
-   ```bash
-   pip install "pyjwt[crypto]"
-   python3 tools/generate_developer_token.py --team-id TEAMID --key-id KEYID --key AuthKey_KEYID.p8
-   ```
-   Paste the token into the plugin's **Settings** tab. It lasts up to 180 days.
+1. **A developer token.** It identifies Sidetrack to Apple. Users never see it: release builds
+   make a fresh one from Sidetrack's MusicKit key and build it into `dist/index.js`
+   (`tools/embed_developer_token.py`, run by the Build workflow on `main` and tags). Set it up once:
+   - In the Apple Developer portal, register a **Media ID** with **MusicKit**, then create a key
+     under **Keys** with **Media Services** linked to it. Download the `.p8` file (once only) and
+     keep it in a password manager.
+   - Add three repository secrets (Settings → Secrets and variables → Actions):
+     `MUSICKIT_KEY_P8` (the whole `.p8` file), `MUSICKIT_KEY_ID`, `MUSICKIT_TEAM_ID`.
+   - Each token lasts 180 days. The **Apple Music token check** workflow fails, and GitHub emails
+     you, when the latest release is 150 days old: publish a new release before then.
+   - Without the secrets, builds work but Apple Music sign-in is unavailable. For local testing,
+     make a token with `tools/generate_developer_token.py` and put it in the plugin's
+     `settings.json` as `"musicDeveloperToken"`.
+   - The key must never be committed. The token in a release is visible to anyone who unpacks
+     the zip; that is normal for MusicKit apps. If it's abused, revoke the key in the portal,
+     create a new one, update the secrets and publish a release.
 2. **Your Apple Music sign-in, from your phone.** Apple's sign-in popup can't open inside Game Mode
    (see `docs/DECKY_PLATFORM_NOTES.md`), so in **Settings** choose **Sign in with your phone**. The
    Deck shows a QR code; scan it with a phone on the same Wi-Fi, tap **Sign in with Apple Music**
@@ -36,10 +45,8 @@ needs two things:
    (home-network) address.
 
    The phone page is `site/signin/index.html`, published by GitHub Pages at
-   `https://krozgrov.github.io/decky-apple-music/signin/`. GitHub Pages needs this repository to be
-   public (or a paid GitHub plan). You can host the page on any HTTPS site instead and set
-   `signinPageUrl` in the plugin's `settings.json`. A Music User Token can also be pasted by hand
-   under **Music user token (advanced)**.
+   `https://krozgrov.github.io/decky-apple-music/signin/`. You can host the page on any HTTPS site instead and set
+   `signinPageUrl` in the plugin's `settings.json`.
 
 **Known limitation:** Apple Music tracks are DRM-protected (Widevine on Linux). Whether the Steam
 client's built-in Chromium can decrypt them depends on the Steam client build. If full tracks fail with a

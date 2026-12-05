@@ -48,6 +48,18 @@ jobs:
           path: tests/ui/.build/*.png
           if-no-files-found: ignore
 
+      # The tests above ran without a token. Builds from main and tags get Sidetrack's
+      # Apple MusicKit developer token, made fresh from the key in Actions secrets.
+      - name: Build the Apple Music developer token in
+        if: github.event_name != 'pull_request'
+        env:
+          MUSICKIT_KEY_P8: ${{ secrets.MUSICKIT_KEY_P8 }}
+          MUSICKIT_KEY_ID: ${{ secrets.MUSICKIT_KEY_ID }}
+          MUSICKIT_TEAM_ID: ${{ secrets.MUSICKIT_TEAM_ID }}
+        run: |
+          pip install --quiet "pyjwt[crypto]"
+          python tools/embed_developer_token.py dist/index.js
+
       - name: Package plugin zip
         run: |
           NAME=decky-apple-music

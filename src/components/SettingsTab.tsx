@@ -1,4 +1,4 @@
-import { ButtonItem, DropdownItem, PanelSection, PanelSectionRow, showModal, TextField } from "@decky/ui";
+import { ButtonItem, DropdownItem, PanelSection, PanelSectionRow, showModal } from "@decky/ui";
 import { toaster } from "@decky/api";
 import { useEffect, useState } from "react";
 import {
@@ -15,6 +15,7 @@ import {
 } from "../lib/backend";
 import { PhoneSigninModal } from "./PhoneSignin";
 import * as mk from "../lib/musickit";
+import { developerToken } from "../lib/token";
 
 const DEFAULTS: Settings = {
   country: "us",
@@ -31,9 +32,10 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const COUNTRIES = ["us", "ca", "gb", "au", "nz", "ie", "de", "fr", "es", "it", "nl", "se", "jp", "br", "mx", "in"];
 
 export async function initMusicKitFromSettings(s: Settings): Promise<void> {
-  if (!s.musicDeveloperToken) return;
+  const dev = developerToken(s.musicDeveloperToken);
+  if (!dev || !s.musicUserToken) return;
   try {
-    await mk.configure(s.musicDeveloperToken, s.musicUserToken || undefined);
+    await mk.configure(dev, s.musicUserToken);
   } catch (e) {
     console.warn("[sidetrack] MusicKit init failed", e);
   }
@@ -46,7 +48,6 @@ export function SettingsTab() {
   const [apple, setApple] = useState<string | null>(null);
   const [diagError, setDiagError] = useState<string | null>(null);
   const [diagBusy, setDiagBusy] = useState(false);
-  const [devToken, setDevToken] = useState("");
   const [userToken, setUserToken] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -54,7 +55,6 @@ export function SettingsTab() {
     withTimeout(getSettings(), 10000, "Plugin backend")
       .then((v) => {
         setS(v);
-        setDevToken(v.musicDeveloperToken);
         setUserToken(v.musicUserToken);
       })
       .catch((e) => {
@@ -92,6 +92,7 @@ export function SettingsTab() {
   }
 
   const signedIn = !!userToken.trim();
+  const dev = developerToken(s.musicDeveloperToken);
 
   /** Apply saved tokens to MusicKit. Full playback is experimental; failures are reported, not fatal. */
   const applyTokens = async (dev: string, user: string) => {
@@ -104,10 +105,8 @@ export function SettingsTab() {
   };
 
   const signInWithPhone = async () => {
-    const dev = devToken.trim();
     setBusy(true);
     try {
-      await setSetting("musicDeveloperToken", dev);
       const session = await withTimeout(startPhoneSignin(), 10000, "Plugin backend");
       const url = phoneSigninUrl(s?.signinPageUrl || DEFAULTS.signinPageUrl, session, dev);
       showModal(
@@ -127,13 +126,6 @@ export function SettingsTab() {
     } finally {
       setBusy(false);
     }
-  };
-
-  const savePastedToken = async () => {
-    await setSetting("musicDeveloperToken", devToken.trim());
-    await setSetting("musicUserToken", userToken.trim());
-    toaster.toast({ title: "Apple Music", body: "Tokens saved" });
-    await applyTokens(devToken.trim(), userToken.trim());
   };
 
   const disconnect = async () => {
@@ -168,20 +160,12 @@ export function SettingsTab() {
           />
         </PanelSectionRow>
       </PanelSection>
-      <PanelSection title="Full-length Apple Music (optional, experimental)">
+      <PanelSection title="Apple Music account">
         <PanelSectionRow>
           <div style={{ fontSize: 12, opacity: 0.75 }}>
-            Not needed for 30-second previews or podcasts. Full songs need an Apple Music subscription and an
-            Apple Developer (MusicKit) token. See the README for how to create one.
+            Optional. Sign in to see your playlists, albums and artists. Podcasts and song previews work without
+            an account.
           </div>
-        </PanelSectionRow>
-        <PanelSectionRow>
-          <TextField
-            label="Developer token (JWT)"
-            bIsPassword
-            value={devToken}
-            onChange={(e) => setDevToken(e.target.value)}
-          />
         </PanelSectionRow>
         <PanelSectionRow>
           <div style={{ fontSize: 12 }} data-testid="signin-status">
@@ -191,9 +175,9 @@ export function SettingsTab() {
         <PanelSectionRow>
           <ButtonItem
             layout="below"
-            disabled={busy || !devToken.trim()}
+            disabled={busy || !dev}
             onClick={signInWithPhone}
-            description={devToken.trim() ? "Shows a QR code to scan with your phone." : "Paste a developer token above to enable."}
+            description={dev ? "Shows a QR code to scan with your phone." : "Apple Music sign-in isn't available in this build."}
           >
             {busy ? "Starting…" : signedIn ? "Sign in again with your phone" : "Sign in with your phone"}
           </ButtonItem>
@@ -205,20 +189,6 @@ export function SettingsTab() {
             </ButtonItem>
           </PanelSectionRow>
         ) : null}
-        <PanelSectionRow>
-          <TextField
-            label="Music user token (advanced)"
-            description="Only if you already have one. Phone sign-in fills this in for you."
-            bIsPassword
-            value={userToken}
-            onChange={(e) => setUserToken(e.target.value)}
-          />
-        </PanelSectionRow>
-        <PanelSectionRow>
-          <ButtonItem layout="below" disabled={!devToken.trim() || !userToken.trim()} onClick={savePastedToken}>
-            Save pasted tokens
-          </ButtonItem>
-        </PanelSectionRow>
       </PanelSection>
       <PanelSection title="Diagnostics">
         <PanelSectionRow>
