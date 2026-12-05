@@ -21,7 +21,7 @@
     "apple-podcasts"
   ],
   "author": "krozgrov",
-  "license": "BSD-3-Clause",
+  "license": "MIT",
   "devDependencies": {
     "@decky/rollup": "^1.0.1",
     "@decky/ui": "^4.7.2",
