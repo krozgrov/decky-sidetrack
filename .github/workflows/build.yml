@@ -48,18 +48,6 @@ jobs:
           path: tests/ui/.build/*.png
           if-no-files-found: ignore
 
-      # The tests above ran without a token. Builds from main and tags get Sidetrack's
-      # Apple MusicKit developer token, made fresh from the key in Actions secrets.
-      - name: Build the Apple Music developer token in
-        if: github.event_name != 'pull_request'
-        env:
-          MUSICKIT_KEY_P8: ${{ secrets.MUSICKIT_KEY_P8 }}
-          MUSICKIT_KEY_ID: ${{ secrets.MUSICKIT_KEY_ID }}
-          MUSICKIT_TEAM_ID: ${{ secrets.MUSICKIT_TEAM_ID }}
-        run: |
-          pip install --quiet "pyjwt[crypto]"
-          python tools/embed_developer_token.py dist/index.js
-
       - name: Package plugin zip
         run: |
           NAME=decky-apple-music
@@ -79,6 +67,7 @@ jobs:
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     needs: build
     runs-on: ubuntu-latest
+    environment: release
     permissions:
       contents: write
     steps:
@@ -104,6 +93,24 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: decky-apple-music
+      # Only this job can read the MusicKit key: it lives in the "release" environment,
+      # which only main and v* tags may use. The token is made fresh and built into the zip.
+      - if: steps.version.outputs.publish == 'true'
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Build the Apple Music developer token in
+        if: steps.version.outputs.publish == 'true'
+        env:
+          MUSICKIT_KEY_P8: ${{ secrets.MUSICKIT_KEY_P8 }}
+          MUSICKIT_KEY_ID: ${{ secrets.MUSICKIT_KEY_ID }}
+          MUSICKIT_TEAM_ID: ${{ secrets.MUSICKIT_TEAM_ID }}
+        run: |
+          pip install --quiet "pyjwt[crypto]"
+          unzip -q decky-apple-music.zip -d pkg
+          python tools/embed_developer_token.py pkg/decky-apple-music/dist/index.js
+          rm decky-apple-music.zip
+          (cd pkg && zip -qr ../decky-apple-music.zip decky-apple-music)
       - if: steps.version.outputs.publish == 'true'
         uses: softprops/action-gh-release@v3
         with:

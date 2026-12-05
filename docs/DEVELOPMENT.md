@@ -20,12 +20,14 @@ needs two things:
 
 1. **A developer token.** It identifies Sidetrack to Apple. Users never see it: release builds
    make a fresh one from Sidetrack's MusicKit key and build it into `dist/index.js`
-   (`tools/embed_developer_token.py`, run by the Build workflow on `main` and tags). Set it up once:
+   (`tools/embed_developer_token.py`, run by the Build workflow's release job). Set it up once:
    - In the Apple Developer portal, register a **Media ID** with **MusicKit**, then create a key
      under **Keys** with **Media Services** linked to it. Download the `.p8` file (once only) and
      keep it in a password manager.
-   - Add three repository secrets (Settings → Secrets and variables → Actions):
-     `MUSICKIT_KEY_P8` (the whole `.p8` file), `MUSICKIT_KEY_ID`, `MUSICKIT_TEAM_ID`.
+   - Create an environment named `release` (Settings → Environments), limit its deployment
+     branches and tags to `main` and `v*`, and add three environment secrets:
+     `MUSICKIT_KEY_P8` (the whole `.p8` file), `MUSICKIT_KEY_ID`, `MUSICKIT_TEAM_ID`. Only the
+     Build workflow's release job uses that environment, so pull requests can't read the key.
    - Each token lasts 180 days. The **Apple Music token check** workflow fails, and GitHub emails
      you, when the latest release is 150 days old: publish a new release before then.
    - Without the secrets, builds work but Apple Music sign-in is unavailable. For local testing,
