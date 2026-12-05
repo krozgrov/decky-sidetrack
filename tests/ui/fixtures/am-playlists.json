@@ -1,0 +1,4 @@
+{"data":[
+{"id":"p.road","type":"library-playlists","attributes":{"name":"Road Trip","description":{"standard":"Songs for the long drive"},"artwork":{"url":"https://is1-ssl.mzstatic.com/test/{w}x{h}bb.jpg"},"playParams":{"id":"p.road","kind":"playlist","isLibrary":true}}},
+{"id":"p.chill","type":"library-playlists","attributes":{"name":"Chill Mix","playParams":{"id":"p.chill","kind":"playlist","isLibrary":true}}}
+]}

@@ -1,5 +1,5 @@
-import { DialogButton } from "@decky/ui";
-import { ReactNode } from "react";
+import { Field } from "@decky/ui";
+import { ReactNode, useRef } from "react";
 import { Artwork, TwoLine } from "./Artwork";
 
 interface Props {
@@ -10,24 +10,39 @@ interface Props {
   onClick: () => void;
 }
 
-/** A focusable, controller-friendly row with artwork and two lines of text. */
+/**
+ * A controller-friendly row with artwork and two lines of text.
+ *
+ * Built on Steam's own QAM row (`Field`), which draws its focus highlight inside
+ * the row. A bare DialogButton glows past its edges and overlaps its neighbours.
+ */
 export function ListRow({ artwork, title, subtitle, right, onClick }: Props) {
+  // A tap can arrive as both a click and an activate event: act once.
+  const last = useRef(0);
+  const activate = () => {
+    const now = Date.now();
+    if (now - last.current < 400) return;
+    last.current = now;
+    onClick();
+  };
   return (
-    <DialogButton
-      onClick={onClick}
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 10,
-        padding: "6px 8px",
-        minWidth: 0,
-        width: "100%",
-        marginBottom: 4,
-      }}
+    <Field
+      focusable
+      highlightOnFocus
+      onActivate={activate}
+      onClick={activate}
+      padding="compact"
+      bottomSeparator="none"
+      verticalAlignment="center"
+      childrenContainerWidth="min"
+      label={
+        <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+          <Artwork src={artwork} size={40} />
+          <TwoLine title={title} subtitle={subtitle} />
+        </div>
+      }
     >
-      <Artwork src={artwork} size={40} />
-      <TwoLine title={title} subtitle={subtitle} />
       {right}
-    </DialogButton>
+    </Field>
   );
 }

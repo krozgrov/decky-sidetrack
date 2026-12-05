@@ -35,8 +35,13 @@ const DFL = {
   PanelSectionRow: ({ children }) => h("div", { className: "row" }, children),
   ButtonItem: ({ onClick, disabled, children, description }) =>
     h("div", null, h("button", { onClick, disabled }, children), description ? h("small", null, description) : null),
-  DialogButton: ({ onClick, disabled, children, style }) => h("button", { onClick, disabled, style }, children),
+  DialogButton: ({ onClick, disabled, children, style, ...rest }) =>
+    h("button", { onClick, disabled, style, "aria-label": rest["aria-label"] }, children),
   Focusable: (props) => h("div", omit(props, "flow-children", "onActivate", "onCancel"), props.children),
+  // Steam's QAM row. Rows built on it behave like buttons for tests.
+  Field: ({ label, children, description, onActivate, onClick, focusable }) =>
+    h("div", focusable ? { role: "button", tabIndex: 0, onClick: onClick ?? onActivate, className: "field" } : { className: "field" },
+      label, children, description ? h("small", null, description) : null),
   Spinner: () => h("span", { className: "spinner" }, "…"),
   TextField: ({ label, value, onChange, onKeyDown, bIsPassword, description }) =>
     h(

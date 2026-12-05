@@ -1,66 +1,178 @@
 import { ButtonItem, PanelSection, PanelSectionRow, Spinner, TextField } from "@decky/ui";
 import { toaster } from "@decky/api";
 import { useEffect, useState } from "react";
-import { searchSongs, Song, topSongs } from "../lib/backend";
+import { getSettings, searchSongs, Song, topSongs, withTimeout } from "../lib/backend";
+import * as lib from "../lib/library";
 import * as mk from "../lib/musickit";
-import { player } from "../lib/player";
+import { player, Track } from "../lib/player";
 import { ListRow } from "./ListRow";
 
 type Row = { key: string; title: string; subtitle: string; artwork: string; play: () => void };
 
-const previewRow = (s: Song): Row => ({
-  key: s.id,
+const songTrack = (s: Song): Track => ({
+  id: s.id,
+  source: "preview",
   title: s.title,
-  subtitle: `${s.artist} · ${s.album}`,
+  subtitle: s.artist,
   artwork: s.artwork,
-  play: () =>
-    player.play({
-      id: s.id,
-      source: "preview",
-      title: s.title,
-      subtitle: s.artist,
-      artwork: s.artwork,
-      url: s.previewUrl,
-      duration: 30,
-    }),
+  url: s.previewUrl,
+  duration: 30,
 });
 
-// Kept between menu opens so the chart isn't refetched every time.
-let cachedTop: Row[] | null = null;
+/** Rows that play in order: tapping one queues the rest after it. */
+const previewRows = (songs: Song[]): Row[] => {
+  const playable = songs.filter((s) => s.previewUrl);
+  const tracks = playable.map(songTrack);
+  return playable.map((s, i) => ({
+    key: s.id,
+    title: s.title,
+    subtitle: `${s.artist} · ${s.album}`,
+    artwork: s.artwork,
+    play: () => player.playList(tracks, i),
+  }));
+};
+
+const fullPlayback = () => mk.isConfigured() && mk.isAuthorized();
+
+/** Play a library song in full when MusicKit works, otherwise its 30-second preview. */
+function playLibrarySongs(songs: lib.LibraryItem[], i: number) {
+  const s = songs[i];
+  if (fullPlayback() && s.catalogId) {
+    void player.playAppleMusic({ id: s.catalogId, kind: "songs", title: s.title, subtitle: s.subtitle, artwork: s.artwork });
+    return;
+  }
+  const playable = songs.filter((x) => x.previewUrl);
+  const start = playable.indexOf(s);
+  if (start < 0) {
+    toaster.toast({ title: s.title, body: "No preview available for this song." });
+    return;
+  }
+  player.playList(
+    playable.map((x) => ({
+      id: x.id,
+      source: "preview",
+      title: x.title,
+      subtitle: x.subtitle,
+      artwork: x.artwork,
+      url: x.previewUrl,
+      duration: 30,
+    })),
+    start,
+  );
+}
+
+// Kept between menu opens so charts and library pages aren't refetched every time.
+let cachedTop: Song[] | null = null;
+const cache = new Map<string, lib.LibraryItem[]>();
+
+interface View {
+  key: string;
+  title: string;
+  load: () => Promise<lib.LibraryItem[]>;
+}
+
+function LibraryView({ view, tokens, onOpen, onBack }: {
+  view: View;
+  tokens: lib.Tokens;
+  onOpen: (v: View) => void;
+  onBack: () => void;
+}) {
+  const [items, setItems] = useState<lib.LibraryItem[] | null>(cache.get(view.key) ?? null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (cache.has(view.key)) return;
+    view
+      .load()
+      .then((r) => {
+        cache.set(view.key, r);
+        setItems(r);
+      })
+      .catch((e) => setError(e instanceof Error ? e.message : String(e)));
+  }, [view.key]);
+
+  const open = (item: lib.LibraryItem, i: number) => {
+    if (item.kind === "song") playLibrarySongs(items ?? [], i);
+    else onOpen({ key: `${item.kind}:${item.id}`, title: item.title, load: () => lib.contents(item, tokens) });
+  };
+
+  return (
+    <PanelSection title={view.title}>
+      <PanelSectionRow>
+        <ButtonItem layout="below" onClick={onBack}>
+          ← Back
+        </ButtonItem>
+      </PanelSectionRow>
+      {error ? <PanelSectionRow><div style={{ color: "#ff6b6b" }}>{error}</div></PanelSectionRow> : null}
+      {!items && !error ? <PanelSectionRow><Spinner style={{ height: 32 }} /></PanelSectionRow> : null}
+      {items?.length === 0 ? <PanelSectionRow><div>Nothing here yet.</div></PanelSectionRow> : null}
+      {items?.map((item, i) => (
+        <PanelSectionRow key={item.id}>
+          <ListRow artwork={item.artwork} title={item.title} subtitle={item.subtitle} onClick={() => open(item, i)} />
+        </PanelSectionRow>
+      ))}
+    </PanelSection>
+  );
+}
 
 export function MusicTab({ onOpenSettings }: { onOpenSettings: () => void }) {
   const [query, setQuery] = useState("");
-  const [rows, setRows] = useState<Row[] | null>(null);
-  const [heading, setHeading] = useState("Top Songs · tap to play a preview");
+  const [rows, setRows] = useState<Row[] | null>(cachedTop ? previewRows(cachedTop) : null);
+  const [heading, setHeading] = useState("Top Songs");
   const [loading, setLoading] = useState(false);
-  const full = mk.isConfigured() && mk.isAuthorized();
+  const [tokens, setTokens] = useState<lib.Tokens | null>(null);
+  const [stack, setStack] = useState<View[]>([]);
 
   useEffect(() => {
-    if (full) return;
-    if (cachedTop) {
-      setRows(cachedTop);
-      return;
-    }
+    withTimeout(getSettings())
+      .then((s) => {
+        if (s.musicDeveloperToken?.trim() && s.musicUserToken?.trim()) {
+          setTokens({ developerToken: s.musicDeveloperToken.trim(), userToken: s.musicUserToken.trim() });
+        }
+      })
+      .catch(() => undefined);
+    if (cachedTop) return;
     setLoading(true);
     topSongs(20)
       .then((songs) => {
-        cachedTop = songs.filter((s) => s.previewUrl).map(previewRow);
-        setRows(cachedTop);
+        cachedTop = songs;
+        setRows(previewRows(songs));
       })
       .catch((e) => {
-        console.error("[apple-music] top songs failed", e);
+        console.error("[sidetrack] top songs failed", e);
         setRows([]);
-        toaster.toast({ title: "Apple Music", body: `Couldn't load Top Songs: ${e}` });
+        toaster.toast({ title: "Music", body: `Couldn't load Top Songs: ${e}` });
       })
       .finally(() => setLoading(false));
-  }, [full]);
+  }, []);
+
+  if (tokens && stack.length) {
+    const view = stack[stack.length - 1];
+    return (
+      <LibraryView
+        key={view.key}
+        view={view}
+        tokens={tokens}
+        onOpen={(v) => setStack([...stack, v])}
+        onBack={() => setStack(stack.slice(0, -1))}
+      />
+    );
+  }
+
+  const shelf = (key: string, title: string, load: (t: lib.Tokens) => Promise<lib.LibraryItem[]>) => (
+    <PanelSectionRow key={key}>
+      <ButtonItem layout="below" onClick={() => tokens && setStack([{ key, title, load: () => load(tokens) }])}>
+        {title}
+      </ButtonItem>
+    </PanelSectionRow>
+  );
 
   const search = async () => {
     if (!query.trim()) return;
     setLoading(true);
     setHeading(`Results for “${query}”`);
     try {
-      if (full) {
+      if (fullPlayback()) {
         const items = await mk.search(query, 8);
         setRows(
           items.map((i) => ({
@@ -72,11 +184,10 @@ export function MusicTab({ onOpenSettings }: { onOpenSettings: () => void }) {
           })),
         );
       } else {
-        const songs = await searchSongs(query, 25);
-        setRows(songs.filter((s) => s.previewUrl).map(previewRow));
+        setRows(previewRows(await searchSongs(query, 25)));
       }
     } catch (e) {
-      toaster.toast({ title: "Apple Music", body: String(e) });
+      toaster.toast({ title: "Music", body: String(e) });
       setRows([]);
     } finally {
       setLoading(false);
@@ -85,14 +196,30 @@ export function MusicTab({ onOpenSettings }: { onOpenSettings: () => void }) {
 
   return (
     <>
-      <PanelSection title={full ? "Apple Music" : "Apple Music · 30-second previews"}>
-        {!full ? (
-          <PanelSectionRow>
-            <div style={{ fontSize: 12, opacity: 0.75 }}>
-              Previews need no account. Tap any song below, or search.
-            </div>
-          </PanelSectionRow>
-        ) : null}
+      <PanelSection title="Your Library">
+        {tokens ? (
+          <>
+            {shelf("playlists", "Playlists", lib.playlists)}
+            {shelf("recent", "Recently Played", lib.recentlyPlayed)}
+            {shelf("albums", "Albums", lib.albums)}
+            {shelf("artists", "Artists", lib.artists)}
+          </>
+        ) : (
+          <>
+            <PanelSectionRow>
+              <div style={{ fontSize: 12, opacity: 0.75 }}>
+                Sign in to see your playlists, albums and artists. Previews below work without an account.
+              </div>
+            </PanelSectionRow>
+            <PanelSectionRow>
+              <ButtonItem layout="below" onClick={onOpenSettings}>
+                Sign in to Apple Music…
+              </ButtonItem>
+            </PanelSectionRow>
+          </>
+        )}
+      </PanelSection>
+      <PanelSection title="Search">
         <PanelSectionRow>
           <TextField
             label="Songs, albums, artists"
@@ -110,7 +237,7 @@ export function MusicTab({ onOpenSettings }: { onOpenSettings: () => void }) {
         </PanelSectionRow>
       </PanelSection>
       {loading || rows ? (
-        <PanelSection title={heading}>
+        <PanelSection title={fullPlayback() ? heading : `${heading} · 30-second previews`}>
           {loading ? <PanelSectionRow><Spinner style={{ height: 32 }} /></PanelSectionRow> : null}
           {!loading && rows?.length === 0 ? <PanelSectionRow><div>Nothing found.</div></PanelSectionRow> : null}
           {!loading &&
@@ -119,20 +246,6 @@ export function MusicTab({ onOpenSettings }: { onOpenSettings: () => void }) {
                 <ListRow artwork={r.artwork} title={r.title} subtitle={r.subtitle} onClick={r.play} />
               </PanelSectionRow>
             ))}
-        </PanelSection>
-      ) : null}
-      {!full ? (
-        <PanelSection title="Full-length songs">
-          <PanelSectionRow>
-            <div style={{ fontSize: 12, opacity: 0.75 }}>
-              Optional and experimental. Needs an Apple Music subscription and an Apple Developer token.
-            </div>
-          </PanelSectionRow>
-          <PanelSectionRow>
-            <ButtonItem layout="below" onClick={onOpenSettings}>
-              Set up full-length playback…
-            </ButtonItem>
-          </PanelSectionRow>
         </PanelSection>
       ) : null}
     </>

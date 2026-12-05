@@ -18,6 +18,8 @@ export interface Track {
   url?: string;
   duration?: number;
   startAt?: number;
+  /** Podcast feed, so "Continue listening" can open the show. */
+  feedUrl?: string;
 }
 
 export interface PlayerState {
@@ -39,6 +41,9 @@ class Player {
   private lastSaved = 0;
   private mkBound = false;
   private proxied = false;
+  /** Up-next list for previews; podcasts skip within the episode instead. */
+  private queue: Track[] = [];
+  private queueIndex = -1;
   state: PlayerState = {
     track: null,
     playing: false,
@@ -70,6 +75,7 @@ class Player {
       this.set({ playing: false });
       const t = this.state.track;
       if (t?.source === "podcast") saveProgress(t.id, 0);
+      else this.playQueued(this.queueIndex + 1);
     });
     a.addEventListener("error", () => {
       // The Steam UI may refuse some external media. Retry once through Decky's
@@ -78,7 +84,7 @@ class Player {
       if (t?.url && !this.proxied) {
         this.proxied = true;
         const at = a.currentTime || t.startAt || 0;
-        console.warn("[apple-music] direct playback failed, retrying via Decky proxy", a.error);
+        console.warn("[sidetrack] direct playback failed, retrying via Decky proxy", a.error);
         this.load(getExternalResourceURL(t.url), at);
         return;
       }
@@ -103,7 +109,15 @@ class Player {
     const now = Date.now();
     if (!force && now - this.lastSaved < 15000) return;
     this.lastSaved = now;
-    saveProgress(t.id, this.audio.currentTime).catch(() => undefined);
+    const meta = {
+      title: t.title,
+      show: t.subtitle,
+      artwork: t.artwork,
+      url: t.url ?? "",
+      duration: this.audio.duration || t.duration || 0,
+      feedUrl: t.feedUrl ?? "",
+    };
+    saveProgress(t.id, this.audio.currentTime, meta).catch(() => undefined);
   }
 
   private bindMusicKit() {
@@ -141,8 +155,27 @@ class Player {
     );
   }
 
+  /** Play a list of HTTP streams in order, starting at `index`. */
+  playList(tracks: Track[], index: number) {
+    this.queue = tracks;
+    void this.playQueued(index);
+  }
+
+  private async playQueued(i: number) {
+    const t = this.queue[i];
+    if (!t) return;
+    this.queueIndex = i;
+    await this.start(t);
+  }
+
   /** Play an HTTP audio stream (podcast episode or 30s preview). */
   async play(track: Track) {
+    this.queue = [];
+    this.queueIndex = -1;
+    await this.start(track);
+  }
+
+  private async start(track: Track) {
     if (this.state.track?.source === "applemusic") mk.get()?.stop();
     this.persist(true);
     this.set({ track, position: track.startAt ?? 0, duration: track.duration ?? 0, error: null, buffering: true });
@@ -180,6 +213,7 @@ class Player {
   /** Hand playback over to MusicKit (full Apple Music tracks). */
   async playAppleMusic(item: mk.CatalogItem) {
     this.audio.pause();
+    this.queue = [];
     this.bindMusicKit();
     this.set({
       track: { id: item.id, source: "applemusic", title: item.title, subtitle: item.subtitle, artwork: item.artwork },
@@ -222,14 +256,23 @@ class Player {
     this.seek(this.state.position + delta);
   }
 
+  /** True when next/previous change track rather than skip within one. */
+  get hasQueue() {
+    return this.isMK || this.queue.length > 1;
+  }
+
   next() {
     if (this.isMK) mk.get()?.skipToNextItem();
+    else if (this.queue.length) void this.playQueued(Math.min(this.queueIndex + 1, this.queue.length - 1));
     else this.skip(30);
   }
 
   previous() {
     if (this.isMK) mk.get()?.skipToPreviousItem();
-    else this.skip(-15);
+    else if (this.queue.length) {
+      if (this.audio.currentTime > 3) this.seek(0);
+      else void this.playQueued(Math.max(this.queueIndex - 1, 0));
+    } else this.skip(-15);
   }
 
   private saveTimers: Record<string, ReturnType<typeof setTimeout>> = {};
@@ -258,6 +301,7 @@ class Player {
     this.audio.removeAttribute("src");
     this.audio.load();
     if (this.isMK) mk.get()?.stop();
+    this.queue = [];
     this.set({ track: null, playing: false, position: 0, duration: 0, buffering: false });
   }
 }

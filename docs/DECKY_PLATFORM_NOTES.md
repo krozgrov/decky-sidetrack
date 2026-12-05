@@ -98,6 +98,12 @@ Everything travels in URL fragments, which are never sent to a server, and both 
 them from the address bar straight away. Tests: `PhoneSigninTests` in `tests/test_backend.py`
 and the two phone sign-in scenarios in the UI harness (a second browser plays the phone).
 
+## 7b. Focus highlight in list rows
+
+A bare `DialogButton` used as a full-width row draws its focus glow past its edges and over
+the rows around it. Rows are built on `Field` (`focusable`, `highlightOnFocus`, `onActivate`),
+Steam's own QAM row, which highlights inside its bounds (`src/components/ListRow.tsx`).
+
 ## 8. Packaging and distribution
 
 Zip layout (from the template README):
@@ -124,7 +130,8 @@ license to be kept at the bottom of `LICENSE` when a plugin is derived from it.
   `main.py` runs behind it through `tests/ui/py_bridge.py`, which copies Decky's loading
   and messaging code. Apple's services are answered from `tests/ui/fixtures`.
   Scenarios: every tab renders, settings and diagnostics, a preview plays, the proxy
-  fallback, the podcast flow with library and resume, phone sign-in (a second browser
+  fallback, previews playing as a queue, the podcast flow with library, resume and
+  Continue listening, the signed-in Apple Music library (and an expired sign-in), phone sign-in (a second browser
   plays the phone, with Apple's MusicKit faked) and a forged code, and a dead backend.
 
 What only a device can confirm: Steam's real CSP and media policy, controller focus and

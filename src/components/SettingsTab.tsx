@@ -35,7 +35,7 @@ export async function initMusicKitFromSettings(s: Settings): Promise<void> {
   try {
     await mk.configure(s.musicDeveloperToken, s.musicUserToken || undefined);
   } catch (e) {
-    console.warn("[apple-music] MusicKit init failed", e);
+    console.warn("[sidetrack] MusicKit init failed", e);
   }
 }
 
@@ -58,7 +58,7 @@ export function SettingsTab() {
         setUserToken(v.musicUserToken);
       })
       .catch((e) => {
-        console.error("[apple-music] get_settings failed", e);
+        console.error("[sidetrack] get_settings failed", e);
         setLoadError(errText(e));
         setS(DEFAULTS);
       });
@@ -98,7 +98,7 @@ export function SettingsTab() {
     try {
       await mk.configure(dev, user || undefined);
     } catch (e) {
-      console.warn("[apple-music] MusicKit configure failed", e);
+      console.warn("[sidetrack] MusicKit configure failed", e);
       toaster.toast({ title: "Apple Music", body: `Signed in, but MusicKit didn't load: ${errText(e)}` });
     }
   };

@@ -1,5 +1,5 @@
 import { DialogButton, Focusable, PanelSection, PanelSectionRow, SliderField } from "@decky/ui";
-import { FaBackward, FaForward, FaPause, FaPlay, FaStop } from "react-icons/fa";
+import { FaBackward, FaForward, FaPause, FaPlay, FaStepBackward, FaStepForward, FaStop } from "react-icons/fa";
 import { usePlayer } from "../lib/hooks";
 import { formatTime, player } from "../lib/player";
 import { Artwork, TwoLine } from "./Artwork";
@@ -13,6 +13,7 @@ export function NowPlaying() {
   const isPodcast = t.source === "podcast";
   const label =
     t.source === "preview" ? "Apple Music · 30s preview" : t.source === "applemusic" ? "Apple Music" : "Podcast";
+  const tracks = player.hasQueue; // next/previous change track instead of skipping
 
   return (
     <PanelSection title="Now Playing">
@@ -38,15 +39,15 @@ export function NowPlaying() {
         />
       </PanelSectionRow>
       <PanelSectionRow>
-        <Focusable style={{ display: "flex", gap: 6 }} flow-children="horizontal">
-          <DialogButton style={btn} onClick={() => player.previous()}>
-            <FaBackward />
+        <Focusable style={{ display: "flex", gap: 10, padding: "4px 2px" }} flow-children="horizontal">
+          <DialogButton style={btn} onClick={() => player.previous()} aria-label={tracks ? "Previous" : "Back 15 seconds"}>
+            {tracks ? <FaStepBackward /> : <FaBackward />}
           </DialogButton>
           <DialogButton style={btn} onClick={() => player.toggle()}>
             {s.playing ? <FaPause /> : <FaPlay />}
           </DialogButton>
-          <DialogButton style={btn} onClick={() => player.next()}>
-            <FaForward />
+          <DialogButton style={btn} onClick={() => player.next()} aria-label={tracks ? "Next" : "Forward 30 seconds"}>
+            {tracks ? <FaStepForward /> : <FaForward />}
           </DialogButton>
           <DialogButton style={btn} onClick={() => player.stop()}>
             <FaStop />

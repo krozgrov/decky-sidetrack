@@ -70,7 +70,8 @@ class DeckyProtocolTests(FreshSettingsDir):
             "subscribe": [pod],
             "unsubscribe": ["https://x/f"],
             "get_progress": [["a"]],
-            "save_progress": ["a", 30.5],
+            "save_progress": ["a", 30.5, {"title": "E", "url": "https://x/a.mp3", "duration": 600}],
+            "get_continue_listening": [],
             "get_diagnostics": [],
             "start_phone_signin": [],
             "cancel_phone_signin": [],
@@ -187,6 +188,29 @@ class PluginTests(FreshSettingsDir):
         run(self.p.save_progress("g", 2))  # near start clears it
         self.assertNotIn("g", self.p.settings["progress"])
         self.assertEqual(run(self.p.unsubscribe("https://x/feed")), [])
+
+    def test_continue_listening(self):
+        run = asyncio.run
+        meta = {"title": "Ep 1", "show": "Show", "artwork": "", "url": "https://x/1.mp3", "duration": 3600,
+                "feedUrl": "https://x/feed", "evil": "dropped"}
+        run(self.p.save_progress("e1", 600, meta))
+        run(self.p.save_progress("e2", 100, {**meta, "title": "Ep 2", "url": "https://x/2.mp3"}))
+        run(self.p.save_progress("e1", 700))  # a later save without meta keeps the details
+        items = run(self.p.get_continue_listening())
+        self.assertEqual([i["guid"] for i in items], ["e1", "e2"])  # most recent first
+        self.assertEqual(items[0]["position"], 700)
+        self.assertEqual(items[0]["title"], "Ep 1")
+        self.assertNotIn("evil", items[0])
+        self.assertNotIn("history", run(self.p.get_settings()))
+        self.assertFalse(run(self.p.set_setting("history", {})))
+        run(self.p.save_progress("e1", 3590))  # within 30 s of the end: finished
+        self.assertEqual([i["guid"] for i in run(self.p.get_continue_listening())], ["e2"])
+        self.assertNotIn("e1", self.p.settings["progress"])
+        run(self.p.save_progress("e3", 50))  # no details known: resume only, not listed
+        self.assertEqual(len(run(self.p.get_continue_listening())), 1)
+        for i in range(40):
+            run(self.p.save_progress(f"x{i}", 60, {**meta, "url": f"https://x/{i}.mp3"}))
+        self.assertEqual(len(run(self.p.get_continue_listening())), main.MAX_HISTORY_ENTRIES)
 
     def test_settings_live_in_decky_plugin_settings_dir(self):
         self.assertTrue(self.p.settings_path.startswith(decky.DECKY_PLUGIN_SETTINGS_DIR))

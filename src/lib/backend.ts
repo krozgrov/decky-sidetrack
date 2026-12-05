@@ -61,7 +61,22 @@ export const getProgress = callable<[guids: string[]], Record<string, number>>("
 export const getSubscriptions = callable<[], Podcast[]>("get_subscriptions");
 export const subscribe = callable<[podcast: Podcast], Podcast[]>("subscribe");
 export const unsubscribe = callable<[feedUrl: string], Podcast[]>("unsubscribe");
-export const saveProgress = callable<[guid: string, seconds: number], boolean>("save_progress");
+export interface EpisodeMeta {
+  title: string;
+  show: string;
+  artwork: string;
+  url: string;
+  duration: number;
+  feedUrl: string;
+}
+/** An episode on the "Continue listening" list. */
+export interface HistoryItem extends EpisodeMeta {
+  guid: string;
+  position: number;
+  updated: number;
+}
+export const saveProgress = callable<[guid: string, seconds: number, meta?: EpisodeMeta], boolean>("save_progress");
+export const getContinueListening = callable<[], HistoryItem[]>("get_continue_listening");
 
 /** Fetch a feed via Decky, parse it here, and attach resume positions from the backend. */
 export async function loadFeed(feedUrl: string, limit = 60): Promise<Feed> {

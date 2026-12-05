@@ -1,8 +1,7 @@
 import { definePlugin } from "@decky/api";
 import { Focusable, DialogButton, PanelSection, PanelSectionRow, staticClasses } from "@decky/ui";
 import { ReactElement, useState } from "react";
-import { FaMusic, FaPodcast, FaCog } from "react-icons/fa";
-import { SiApplemusic } from "react-icons/si";
+import { FaCog, FaHeadphones, FaMusic, FaPodcast } from "react-icons/fa";
 import { MusicTab } from "./components/MusicTab";
 import { NowPlaying } from "./components/NowPlaying";
 import { PodcastsTab } from "./components/PodcastsTab";
@@ -22,7 +21,7 @@ function TabBar({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
   return (
     <PanelSection>
       <PanelSectionRow>
-        <Focusable style={{ display: "flex", gap: 6 }} flow-children="horizontal">
+        <Focusable style={{ display: "flex", gap: 10, padding: "4px 2px" }} flow-children="horizontal">
           {items.map(([id, icon, label]) => (
             <DialogButton
               key={id}
@@ -77,13 +76,13 @@ export default definePlugin(() => {
       player.setRate(s.playbackRate ?? 1, false);
       return initMusicKitFromSettings(s);
     })
-    .catch((e) => console.warn("[apple-music] settings load failed", e));
+    .catch((e) => console.warn("[sidetrack] settings load failed", e));
 
   return {
-    name: "Apple Music & Podcasts",
-    titleView: <div className={staticClasses.Title}>Apple Music & Podcasts</div>,
+    name: "Sidetrack",
+    titleView: <div className={staticClasses.Title}>Sidetrack</div>,
     content: <Content />,
-    icon: <SiApplemusic />,
+    icon: <FaHeadphones />,
     onDismount() {
       // Plugin is being unloaded (not just the QAM closing): stop audio.
       player.stop();

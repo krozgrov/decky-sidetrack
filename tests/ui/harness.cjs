@@ -50,9 +50,20 @@ const FAKE_MUSICKIT = `
 `;
 
 /** What Apple (and podcast hosts) would answer, keyed by the real URL. */
-function fixtureFor(url) {
+function fixtureFor(url, headers = {}) {
   const u = new URL(url);
   const json = (f) => ({ status: 200, contentType: "application/json", body: fs.readFileSync(path.join(FIX, f)) });
+  if (u.host === "api.music.apple.com") {
+    if (headers.authorization !== `Bearer ${FAKE_DEV_TOKEN}` || headers["music-user-token"] !== "fake-music-user-token") {
+      return { status: 401, contentType: "application/json", body: "{}" };
+    }
+    if (u.pathname === "/v1/me/library/playlists") return json("am-playlists.json");
+    if (u.pathname === "/v1/me/library/playlists/p.road/tracks" && u.searchParams.get("include") === "catalog") {
+      return json("am-playlist-tracks.json");
+    }
+    if (u.pathname === "/v1/me/recent/played/tracks") return json("am-recent.json");
+    return null;
+  }
   if (u.host === "itunes.apple.com" && u.pathname === "/search") {
     return json(u.searchParams.get("media") === "music" ? "song-search.json" : "podcast-search.json");
   }
@@ -72,9 +83,10 @@ function fixtureFor(url) {
 }
 
 class Backend {
-  constructor({ dead = false } = {}) {
+  constructor({ dead = false, settings = null } = {}) {
     this.dead = dead;
     this.settingsDir = fs.mkdtempSync(path.join(os.tmpdir(), "decky-settings-"));
+    if (settings) fs.writeFileSync(path.join(this.settingsDir, "settings.json"), JSON.stringify(settings));
     this.pending = new Map();
     this.nextId = 1;
     this.log = "";
@@ -116,8 +128,8 @@ class Backend {
   }
 }
 
-async function startPlugin(browser, { dead = false, blockDirectMedia = false } = {}) {
-  const backend = new Backend({ dead });
+async function startPlugin(browser, { dead = false, blockDirectMedia = false, settings = null } = {}) {
+  const backend = new Backend({ dead, settings });
   const page = await browser.newPage();
   const problems = [];
   const hits = { proxy: [], direct: [] };
@@ -145,12 +157,13 @@ async function startPlugin(browser, { dead = false, blockDirectMedia = false } =
     if (u.host === "127.0.0.1:1337" && u.pathname === "/fetch") {
       const target = u.searchParams.get("fetch_url");
       hits.proxy.push(target);
-      const fx = fixtureFor(target);
+      const fx = fixtureFor(target, route.request().headers());
       if (fx) return route.fulfill({ status: fx.status, contentType: fx.contentType, body: fx.body });
       problems.push(`unexpected proxied request: ${target}`);
       return route.fulfill({ status: 404, body: "no fixture" });
     }
     if (u.host === "is1-ssl.mzstatic.com") return route.fulfill({ status: 204 }); // artwork
+    if (u.host === "js-cdn.music.apple.com") return route.abort(); // MusicKit: not available offline
     const fx = fixtureFor(url);
     if (fx && fx.contentType === "audio/wav") {
       hits.direct.push(url);
@@ -163,7 +176,7 @@ async function startPlugin(browser, { dead = false, blockDirectMedia = false } =
 
   await page.goto("http://harness.local/");
   await page.evaluate(() => window.__mount("/dist/index.js"));
-  await page.getByText("Apple Music & Podcasts").first().waitFor();
+  await page.getByText("Sidetrack").first().waitFor();
   return { page, backend, problems, hits };
 }
 
@@ -209,11 +222,15 @@ const scenarios = {
   async "music tab opens with Top Songs and one tap plays a preview (no account)"(browser) {
     const ctx = await startPlugin(browser);
     await tab(ctx.page, "Music");
-    await ctx.page.getByText("Previews need no account. Tap any song below, or search.").waitFor();
+    await ctx.page.getByText("Sign in to see your playlists, albums and artists.", { exact: false }).waitFor();
+    await ctx.page.getByText("Top Songs · 30-second previews").waitFor();
     await ctx.page.getByText("Chart Song One").click();
     await ctx.page.getByText("Chart Artist · Apple Music · 30s preview").waitFor();
     await waitForPlayback(ctx.page);
     if (!ctx.hits.direct.some((u) => u.includes("preview-701"))) throw new Error("preview was not requested");
+    // the chart is a queue: Next goes to the second song
+    await ctx.page.getByRole("button", { name: "Next" }).click();
+    await ctx.page.locator('section[data-panel="Now Playing"]').getByText("Chart Song Two").waitFor();
     if (await ctx.page.getByText("Not a track").count()) throw new Error("non-track lookup result shown");
     return ctx;
   },
@@ -259,6 +276,51 @@ const scenarios = {
     if (!(s.progress?.["history-ep-2"] > 0)) {
       throw new Error(`resume position not saved: ${JSON.stringify(s.progress)} (time ${await nowPlayingTime(ctx.page)})`);
     }
+    // Back on the Podcasts home: the episode is under Continue listening, with the show in the library.
+    await ctx.page.getByRole("button", { name: "← Back" }).click();
+    const cont = ctx.page.locator('section[data-panel="Continue listening"]');
+    await cont.getByText("Episode 2: The Sequel").waitFor();
+    await ctx.page.locator('section[data-panel="Your Library"]').getByText("Hardcore Test History").waitFor();
+    const before = Number(s.progress["history-ep-2"]);
+    await ctx.page.locator('section[data-panel="Now Playing"] button').nth(3).click(); // stop
+    await cont.getByText("Episode 2: The Sequel").click();
+    await ctx.page.waitForFunction((min) => {
+      const el = document.querySelector('section[data-panel="Now Playing"] .slider-label');
+      if (!el) return false;
+      const [m, sec] = el.textContent.split(" / ")[0].split(":").map(Number);
+      return m * 60 + sec >= min;
+    }, before, { timeout: 10000 });
+    return ctx;
+  },
+
+  async "music library: signed-in user browses playlists and plays a song"(browser) {
+    const ctx = await startPlugin(browser, {
+      settings: { musicDeveloperToken: FAKE_DEV_TOKEN, musicUserToken: "fake-music-user-token" },
+    });
+    await tab(ctx.page, "Music");
+    await ctx.page.getByRole("button", { name: "Playlists" }).click();
+    await ctx.page.getByText("Songs for the long drive").waitFor();
+    await ctx.page.getByText("Road Trip").click();
+    await ctx.page.getByText("Highway Song").click();
+    await ctx.page.locator('section[data-panel="Now Playing"]').getByText("Highway Song").waitFor();
+    await waitForPlayback(ctx.page); // MusicKit can't load here, so the preview plays
+    if (!ctx.hits.direct.some((u) => u.includes("preview-901"))) throw new Error("library preview not requested");
+    await ctx.page.getByRole("button", { name: "← Back" }).click();
+    await ctx.page.getByRole("button", { name: "← Back" }).click();
+    await ctx.page.getByRole("button", { name: "Recently Played" }).click();
+    await ctx.page.getByText("Played Yesterday").waitFor();
+    ctx.problems = ctx.problems.filter((p) => !/MusicKit|musickit|net::ERR_FAILED/.test(p));
+    return ctx;
+  },
+
+  async "music library: an expired sign-in says so"(browser) {
+    const ctx = await startPlugin(browser, {
+      settings: { musicDeveloperToken: FAKE_DEV_TOKEN, musicUserToken: "expired-token" },
+    });
+    await tab(ctx.page, "Music");
+    await ctx.page.getByRole("button", { name: "Albums" }).click();
+    await ctx.page.getByText("Your Apple Music sign-in has expired. Sign in again in Settings.").waitFor();
+    ctx.problems = ctx.problems.filter((p) => !/MusicKit|musickit|net::ERR_FAILED|status of 401/.test(p));
     return ctx;
   },
 

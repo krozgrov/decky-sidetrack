@@ -1,0 +1,6 @@
+{"data":[
+{"id":"i.one","type":"library-songs","attributes":{"name":"Highway Song","artistName":"Library Artist","albumName":"Open Road","durationInMillis":201000,"artwork":{"url":"https://is1-ssl.mzstatic.com/test/{w}x{h}bb.jpg"},"playParams":{"id":"i.one","kind":"song","isLibrary":true,"catalogId":"901"}},
+ "relationships":{"catalog":{"data":[{"id":"901","type":"songs","attributes":{"previews":[{"url":"https://audio-ssl.itunes.apple.com/test/preview-901.m4a"}]}}]}}},
+{"id":"i.two","type":"library-songs","attributes":{"name":"Exit Ramp","artistName":"Library Artist","albumName":"Open Road","durationInMillis":180000,"playParams":{"id":"i.two","kind":"song","isLibrary":true,"catalogId":"902"}},
+ "relationships":{"catalog":{"data":[{"id":"902","type":"songs","attributes":{"previews":[{"url":"https://audio-ssl.itunes.apple.com/test/preview-902.m4a"}]}}]}}}
+]}

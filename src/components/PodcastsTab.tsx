@@ -2,7 +2,19 @@ import { ButtonItem, PanelSection, PanelSectionRow, Spinner, TextField } from "@
 import { toaster } from "@decky/api";
 import { useEffect, useState } from "react";
 import { FaCheck, FaPlus } from "react-icons/fa";
-import { Episode, Feed, getSubscriptions, loadFeed, Podcast, searchPodcasts, subscribe, topPodcasts, unsubscribe } from "../lib/backend";
+import {
+  Episode,
+  Feed,
+  getContinueListening,
+  getSubscriptions,
+  HistoryItem,
+  loadFeed,
+  Podcast,
+  searchPodcasts,
+  subscribe,
+  topPodcasts,
+  unsubscribe,
+} from "../lib/backend";
 import { formatTime, player } from "../lib/player";
 import { ListRow } from "./ListRow";
 
@@ -21,8 +33,26 @@ function playEpisode(podcast: Podcast, feed: Feed, ep: Episode) {
     url: ep.url,
     duration: ep.duration,
     startAt: nearEnd ? 0 : ep.position,
+    feedUrl: podcast.feedUrl,
   });
 }
+
+function resume(h: HistoryItem) {
+  player.play({
+    id: h.guid,
+    source: "podcast",
+    title: h.title,
+    subtitle: h.show,
+    artwork: h.artwork,
+    url: h.url,
+    duration: h.duration,
+    startAt: h.position,
+    feedUrl: h.feedUrl,
+  });
+}
+
+const timeLeft = (h: HistoryItem) =>
+  h.duration ? `${formatTime(Math.max(0, h.duration - h.position))} left` : `stopped at ${formatTime(h.position)}`;
 
 function EpisodeList({ podcast, onBack }: { podcast: Podcast; onBack: () => void }) {
   const [feed, setFeed] = useState<Feed | null>(null);
@@ -82,11 +112,11 @@ export function PodcastsTab() {
   const [heading, setHeading] = useState("Top Podcasts");
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState<Podcast | null>(null);
-
-  const refreshLibrary = () => getSubscriptions().then(setLibrary);
+  const [recent, setRecent] = useState<HistoryItem[]>([]);
 
   useEffect(() => {
-    refreshLibrary();
+    getSubscriptions().then(setLibrary).catch(() => undefined);
+    getContinueListening().then(setRecent).catch(() => undefined);
   }, [open]);
 
   const run = async (fn: () => Promise<Podcast[]>, title: string) => {
@@ -106,7 +136,31 @@ export function PodcastsTab() {
 
   return (
     <>
-      <PanelSection title="Search Apple Podcasts">
+      {recent.length ? (
+        <PanelSection title="Continue listening">
+          {recent.slice(0, 5).map((h) => (
+            <PanelSectionRow key={h.guid}>
+              <ListRow artwork={h.artwork} title={h.title} subtitle={`${h.show} · ${timeLeft(h)}`} onClick={() => resume(h)} />
+            </PanelSectionRow>
+          ))}
+        </PanelSection>
+      ) : null}
+
+      <PanelSection title="Your Library">
+        {library.length === 0 ? (
+          <PanelSectionRow>
+            <div style={{ fontSize: 12, opacity: 0.7 }}>Open a show and choose “Add to library” to keep it here.</div>
+          </PanelSectionRow>
+        ) : (
+          library.map((p) => (
+            <PanelSectionRow key={p.feedUrl}>
+              <ListRow artwork={p.artwork} title={p.title} subtitle={p.artist} onClick={() => setOpen(p)} />
+            </PanelSectionRow>
+          ))
+        )}
+      </PanelSection>
+
+      <PanelSection title="Find podcasts">
         <PanelSectionRow>
           <TextField
             label="Show name or topic"
@@ -142,19 +196,6 @@ export function PodcastsTab() {
         </PanelSection>
       ) : null}
 
-      <PanelSection title="Your Library">
-        {library.length === 0 ? (
-          <PanelSectionRow>
-            <div style={{ fontSize: 12, opacity: 0.7 }}>Shows you add appear here.</div>
-          </PanelSectionRow>
-        ) : (
-          library.map((p) => (
-            <PanelSectionRow key={p.feedUrl}>
-              <ListRow artwork={p.artwork} title={p.title} subtitle={p.artist} onClick={() => setOpen(p)} />
-            </PanelSectionRow>
-          ))
-        )}
-      </PanelSection>
     </>
   );
 }
