@@ -1,19 +1,18 @@
 #!/usr/bin/env bash
-# Applies Sidetrack's GitHub repository settings: the shared baseline from
-# github_baseline.sh (merge rules, security features, Actions permissions), then
-# Pages, the "release" environment and the main-branch ruleset with required checks.
+# Applies Sidetrack's own GitHub repository settings: wiki and projects off, Pages,
+# the "release" environment and the main-branch ruleset with required checks.
 #
-# Run it on your own computer with the GitHub CLI logged in as the repo owner:
+# The shared baseline (merge rules, security features, Actions permissions) lives in the
+# private krozgrov/github-baseline repo. Run it first, then this script, on your own
+# computer with the GitHub CLI logged in as the repo owner:
 #     gh auth login        # once
+#     bash ../github-baseline/github_baseline.sh krozgrov/decky-sidetrack
 #     bash tools/configure_github.sh
 # Safe to run again: every step sets the same values.
 set -euo pipefail
 REPO="${REPO:-krozgrov/decky-sidetrack}"
 api() { gh api -H "Accept: application/vnd.github+json" "$@" >/dev/null; }
 step() { printf '• %s\n' "$*"; }
-
-step "Baseline: merging, security features, Actions permissions (tools/github_baseline.sh)"
-bash "$(dirname "$0")/github_baseline.sh" "$REPO"
 
 step "Wiki and projects: off"
 api -X PATCH "repos/$REPO" -F has_wiki=false -F has_projects=false
