@@ -51,7 +51,7 @@ export async function configure(developerToken: string, musicUserToken?: string)
   const MK = await loadScript();
   instance = await MK.configure({
     developerToken,
-    app: { name: "Decky Apple Music", build: "0.1.0" },
+    app: { name: "Sidetrack", build: "1.0" },
   });
   if (musicUserToken) {
     // Lets users paste a token obtained on another device when the

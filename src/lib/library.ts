@@ -1,0 +1,90 @@
+/**
+ * The signed-in user's Apple Music library, from the Apple Music API.
+ *
+ * Needs the developer token and the Music User Token from phone sign-in. Requests go
+ * through Decky's fetchNoCors like the rest of the Apple calls, so browsing the library
+ * works even where MusicKit JS (full-length playback) can't load.
+ */
+import { fetchNoCors } from "@decky/api";
+
+const API = "https://api.music.apple.com/v1";
+const TIMEOUT_MS = 20000;
+
+export interface Tokens {
+  developerToken: string;
+  userToken: string;
+}
+
+export type LibraryKind = "playlist" | "album" | "artist" | "song";
+
+export interface LibraryItem {
+  id: string;
+  kind: LibraryKind;
+  title: string;
+  subtitle: string;
+  artwork: string;
+  /** Catalog id used to play the full song through MusicKit. */
+  catalogId?: string;
+  /** 30-second preview, used when full-length playback isn't available. */
+  previewUrl?: string;
+  duration?: number;
+}
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+async function get(path: string, t: Tokens): Promise<any> {
+  const res = await Promise.race([
+    fetchNoCors(`${API}${path}`, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${t.developerToken}`, "Music-User-Token": t.userToken },
+    }),
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error("Apple Music didn't respond")), TIMEOUT_MS)),
+  ]);
+  if (res.status === 401 || res.status === 403) {
+    throw new Error("Your Apple Music sign-in has expired. Sign in again in Settings.");
+  }
+  if (!res.ok) throw new Error(`Apple Music error (HTTP ${res.status})`);
+  return res.json();
+}
+
+export const artworkUrl = (art: any, size = 300): string =>
+  art?.url ? String(art.url).replace("{w}", String(size)).replace("{h}", String(size)) : "";
+
+function toItem(r: any, kind: LibraryKind): LibraryItem {
+  const a = r.attributes ?? {};
+  const catalog = r.relationships?.catalog?.data?.[0]?.attributes;
+  const subtitle =
+    kind === "playlist"
+      ? a.description?.standard ?? "Playlist"
+      : kind === "artist"
+        ? "Artist"
+        : kind === "album"
+          ? a.artistName ?? ""
+          : [a.artistName, a.albumName].filter(Boolean).join(" · ");
+  return {
+    id: r.id,
+    kind,
+    title: a.name ?? "",
+    subtitle,
+    artwork: artworkUrl(a.artwork ?? catalog?.artwork),
+    catalogId: a.playParams?.catalogId ?? (r.type === "songs" ? r.id : undefined),
+    previewUrl: a.previews?.[0]?.url ?? catalog?.previews?.[0]?.url,
+    duration: a.durationInMillis ? Math.round(a.durationInMillis / 1000) : undefined,
+  };
+}
+
+const list = async (path: string, kind: LibraryKind, t: Tokens) =>
+  ((await get(path, t)).data ?? []).map((r: any) => toItem(r, kind)).filter((i: LibraryItem) => i.title);
+
+export const playlists = (t: Tokens) => list("/me/library/playlists?limit=100", "playlist", t);
+export const albums = (t: Tokens) => list("/me/library/albums?limit=100", "album", t);
+export const artists = (t: Tokens) => list("/me/library/artists?limit=100", "artist", t);
+export const recentlyPlayed = (t: Tokens) => list("/me/recent/played/tracks?limit=30", "song", t);
+
+/** What's inside a playlist, album or artist. */
+export function contents(item: LibraryItem, t: Tokens): Promise<LibraryItem[]> {
+  const id = encodeURIComponent(item.id);
+  if (item.kind === "playlist") return list(`/me/library/playlists/${id}/tracks?include=catalog&limit=100`, "song", t);
+  if (item.kind === "album") return list(`/me/library/albums/${id}/tracks?include=catalog&limit=100`, "song", t);
+  if (item.kind === "artist") return list(`/me/library/artists/${id}/albums?limit=100`, "album", t);
+  return Promise.resolve([]);
+}

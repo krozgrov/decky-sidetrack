@@ -1,4 +1,4 @@
-"""Backend for the Apple Music & Podcasts Decky plugin.
+"""Backend for Sidetrack, a Decky plugin for Apple Music and Apple Podcasts.
 
 Deliberately small: it only stores what must survive a reboot (settings,
 podcast library, resume positions) in Decky's per-plugin settings directory.
@@ -28,12 +28,17 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "signinPageUrl": "https://krozgrov.github.io/decky-apple-music/signin/",
     "subscriptions": [],  # [{collectionId, title, artist, artwork, feedUrl}]
     "progress": {},  # {episodeGuid: seconds}
+    "history": {},  # {episodeGuid: {title, show, artwork, url, duration, feedUrl, position, updated}}
     "volume": 0.8,
     "playbackRate": 1.0,
     "musicDeveloperToken": "",
     "musicUserToken": "",
 }
 MAX_PROGRESS_ENTRIES = 500
+MAX_HISTORY_ENTRIES = 30
+FINISHED_WITHIN_SECONDS = 30  # this close to the end counts as finished (5% for short audio)
+HISTORY_FIELDS = ("title", "show", "artwork", "url", "duration", "feedUrl")
+PRIVATE_KEYS = ("progress", "history")
 
 # ---------- phone sign-in (QR pairing) ----------
 # The Deck opens a short-lived HTTP endpoint on the local network. The phone's
@@ -45,7 +50,7 @@ MAX_REQUEST_BYTES = 16 * 1024
 
 CALLBACK_PAGE = b"""<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Apple Music for Steam Deck</title>
+<title>Sidetrack</title>
 <style>body{font-family:system-ui,sans-serif;background:#111;color:#eee;display:grid;place-items:center;
 min-height:90vh;margin:0;text-align:center;padding:1rem}h1{font-size:1.4rem}.err{color:#ff6b6b}</style>
 </head><body><main><h1 id="t">Finishing sign-in\u2026</h1><p id="m"></p></main>
@@ -104,7 +109,7 @@ class Plugin:
         if getattr(self, "settings_path", None):
             return
         self.settings_path = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "settings.json")
-        self.settings = dict(DEFAULT_SETTINGS)
+        self.settings = json.loads(json.dumps(DEFAULT_SETTINGS))  # deep copy: no shared dicts
         try:
             with open(self.settings_path, "r", encoding="utf-8") as f:
                 self.settings.update(json.load(f))
@@ -115,13 +120,13 @@ class Plugin:
 
     async def _main(self):
         self._ensure()
-        decky.logger.info("Apple Music & Podcasts backend loaded")
+        decky.logger.info("Sidetrack backend loaded")
 
     async def _unload(self):
         await self._stop_pairing()
         if getattr(self, "settings_path", None):
             self._save()
-        decky.logger.info("Apple Music & Podcasts backend unloaded")
+        decky.logger.info("Sidetrack backend unloaded")
 
     async def _uninstall(self):
         pass
@@ -136,12 +141,12 @@ class Plugin:
     # ---------- settings ----------
     async def get_settings(self) -> dict[str, Any]:
         self._ensure()
-        # never hand the full progress map to the UI; it can grow large
-        return {k: v for k, v in self.settings.items() if k != "progress"}
+        # never hand the progress maps to the UI; they can grow large
+        return {k: v for k, v in self.settings.items() if k not in PRIVATE_KEYS}
 
     async def set_setting(self, key: str, value: Any) -> bool:
         self._ensure()
-        if key not in DEFAULT_SETTINGS or key in ("progress", "subscriptions"):
+        if key not in DEFAULT_SETTINGS or key in (*PRIVATE_KEYS, "subscriptions"):
             return False
         self.settings[key] = value
         self._save()
@@ -174,18 +179,39 @@ class Plugin:
         progress = self.settings.get("progress", {})
         return {g: progress[g] for g in guids if g in progress}
 
-    async def save_progress(self, guid: str, seconds: float) -> bool:
+    async def save_progress(self, guid: str, seconds: float, meta: dict[str, Any] | None = None) -> bool:
+        """Remember where an episode stopped. `meta` (title, show, artwork, url,
+        duration, feedUrl) puts it on the "Continue listening" list."""
         self._ensure()
         progress = self.settings.setdefault("progress", {})
-        if seconds <= 5:
+        history = self.settings.setdefault("history", {})
+        duration = float((meta or history.get(guid) or {}).get("duration") or 0)
+        finished = duration > 0 and seconds >= duration - min(FINISHED_WITHIN_SECONDS, duration * 0.05)
+        if seconds <= 5 or finished:
             progress.pop(guid, None)
+            history.pop(guid, None)
         else:
             progress[guid] = int(seconds)
+            entry = history.pop(guid, {})  # re-insert so the newest is last
+            if meta:
+                entry.update({k: meta[k] for k in HISTORY_FIELDS if k in meta})
+            if entry.get("url"):
+                entry.update(position=int(seconds), updated=int(time.time()))
+                history[guid] = entry
         if len(progress) > MAX_PROGRESS_ENTRIES:  # keep the file small
             for k in list(progress)[: len(progress) - MAX_PROGRESS_ENTRIES]:
                 del progress[k]
+        if len(history) > MAX_HISTORY_ENTRIES:
+            for k in list(history)[: len(history) - MAX_HISTORY_ENTRIES]:
+                del history[k]
         self._save()
         return True
+
+    async def get_continue_listening(self) -> list[dict[str, Any]]:
+        """Episodes started but not finished, most recent first."""
+        self._ensure()
+        history = self.settings.get("history", {})
+        return [{"guid": g, **e} for g, e in reversed(list(history.items()))]
 
     # ---------- phone sign-in ----------
     async def start_phone_signin(self) -> dict[str, Any]:

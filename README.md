@@ -1,124 +1,76 @@
-# Apple Music & Podcasts for Decky
+# Sidetrack
 
-A [Decky Loader](https://github.com/SteamDeckHomebrew/decky-loader) plugin for Steam Deck and other
-SteamOS devices (Steam Machine, Legion Go S, Bazzite handhelds) that lets you listen to **Apple
-Podcasts** and **Apple Music** from the Quick Access Menu (`…` button) while a game is running.
+**Music and podcasts while you play.** Sidetrack adds Apple Podcasts and Apple Music to your Steam
+Deck's Quick Access Menu (the `…` button), so you can listen without leaving your game.
 
-Audio plays inside the Steam client, so it keeps going when you close the menu or switch games, and it
-mixes with game audio. Game Mode's normal volume controls apply.
+Sidetrack works on Steam Deck and other SteamOS devices with [Decky Loader](https://decky.xyz)
+installed.
 
-> Unofficial. Not affiliated with or endorsed by Apple. Apple Music and Apple Podcasts are trademarks of
-> Apple Inc.
+## What you can do
 
-## Features
+**Podcasts**
+- Browse the top charts or search for any show
+- Add shows to **Your Library**
+- **Continue listening** picks up exactly where you stopped
+- Play at 0.5× to 3× speed
 
-| | Works with no account | Needs Apple Music subscription |
-|---|---|---|
-| **Podcasts**: search, top charts, episode lists | ✅ | |
-| **Podcasts**: library, resume where you left off, 0.5×–3× speed | ✅ | |
-| **Music**: search songs, play 30-second previews | ✅ | |
-| **Music**: full songs, albums, playlists, stations | | ✅ *experimental* (see below) |
+**Music**
+- Play 30-second previews of any song, or of today's Top Songs. No account needed.
+- Sign in with your Apple Music account to browse **your playlists, albums, artists and recently
+  played** songs (see "Signing in" below)
 
-Plus a Now Playing card with seek, ±15/30 s, volume, and stop.
+Audio keeps playing when you close the menu or switch games, and it mixes with your game's sound.
+Use the Now Playing controls at the top of Sidetrack to pause, skip, seek and change the volume.
 
 ## Install
 
-### From a release zip
-1. Install [Decky Loader](https://decky.xyz).
-2. Download `decky-apple-music.zip` from this repo's **Releases** page (or the latest **Build** workflow
-   run's artifact).
-3. On the device: Quick Access Menu → Decky → ⚙️ → enable **Developer mode** → **Developer** tab →
-   **Install plugin from ZIP file**.
+1. Install [Decky Loader](https://decky.xyz) if you haven't already.
+2. Download **`decky-apple-music.zip`** from the [latest release](../../releases/latest).
+3. On your Deck, open the Quick Access Menu (`…`) → **Decky** → ⚙️ Settings. Turn on
+   **Developer mode**, then go to the **Developer** tab and choose **Install plugin from ZIP file**.
+4. Open the Quick Access Menu again and find **Sidetrack** in the Decky tab.
 
-### From source
-```bash
-pnpm install
-pnpm build
-# copy to the device (Decky's plugin folder is ~/homebrew/plugins)
-rsync -av --exclude node_modules ./ deck@steamdeck:~/homebrew/plugins/decky-apple-music/
-ssh deck@steamdeck 'sudo systemctl restart plugin_loader'
-```
+## Signing in to Apple Music (optional)
 
-## Connecting Apple Music (experimental)
+You don't need to sign in for podcasts or song previews.
 
-Apple only allows full-length Apple Music playback outside its own apps through **MusicKit JS**, which
-needs two things:
+To see your own library, open **Settings** in Sidetrack and choose **Sign in with your phone**:
 
-1. **A developer token.** This needs an [Apple Developer](https://developer.apple.com) membership.
-   Create a key with the MusicKit service, download the `.p8` file, then on a PC run:
-   ```bash
-   pip install "pyjwt[crypto]"
-   python3 tools/generate_developer_token.py --team-id TEAMID --key-id KEYID --key AuthKey_KEYID.p8
-   ```
-   Paste the token into the plugin's **Settings** tab. It lasts up to 180 days.
-2. **Your Apple Music sign-in, from your phone.** Apple's sign-in popup can't open inside Game Mode
-   (see `docs/DECKY_PLATFORM_NOTES.md`), so in **Settings** choose **Sign in with your phone**. The
-   Deck shows a QR code; scan it with a phone on the same Wi-Fi, tap **Sign in with Apple Music**
-   and sign in. The phone hands the sign-in back to the Deck and the QR code closes.
+1. A QR code appears on your Deck.
+2. Scan it with your phone's camera. Your phone must be on the same Wi-Fi as your Deck.
+3. Tap **Sign in with Apple Music** and sign in with your Apple Account.
+4. The Deck says **Signed in ✅** and the QR code closes.
 
-   How it stays safe: the Deck listens only on your local network, only for 5 minutes, and only
-   for one sign-in with a random one-time code from the QR code. Tokens travel in the URL fragment,
-   which browsers never send to a web server, and the phone page only talks to a private
-   (home-network) address.
+The QR code only works for 5 minutes, and only once. Your sign-in goes straight from your phone to
+your Deck over your home network.
 
-   The phone page is `site/signin/index.html`, published by GitHub Pages at
-   `https://krozgrov.github.io/decky-apple-music/signin/`. GitHub Pages needs this repository to be
-   public (or a paid GitHub plan). You can host the page on any HTTPS site instead and set
-   `signinPageUrl` in the plugin's `settings.json`. A Music User Token can also be pasted by hand
-   under **Music user token (advanced)**.
+> **Heads-up:** signing in needs an Apple developer token in Settings. While Sidetrack is in early
+> testing, that token comes from the person who set it up for you (see
+> [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)). Full-length songs are experimental: if they don't
+> play on your device, Sidetrack plays 30-second previews instead.
 
-**Known limitation:** Apple Music tracks are DRM-protected (Widevine on Linux). Whether the Steam
-client's built-in Chromium can decrypt them depends on the Steam client build. If full tracks fail with a
-playback error, previews and podcasts still work. Reports from different devices and Steam versions
-are welcome in Issues.
+## Troubleshooting
 
-Podcasts never need any of this. Podcast episodes are ordinary audio files from each show's public RSS
-feed.
+- **Nothing loads.** Check that your Deck is online. **Settings → Run diagnostics** shows what's
+  working.
+- **The QR code expired.** Close it and choose **Sign in with your phone** again.
+- **Your phone says it can't reach your Deck.** Make sure both are on the same Wi-Fi network (not a
+  guest network).
 
-## How it works
+Found a bug? [Open an issue](../../issues) and include the diagnostics output.
 
-```
-Quick Access Menu (React, @decky/ui)
- ├─ Podcasts tab ──► Decky fetchNoCors ──► iTunes Search / Lookup, Apple top charts, RSS feeds
- │                   (feed XML parsed in the UI)
- ├─ Music tab ─────► Decky fetchNoCors ──► iTunes Search (previews)
- │                └► MusicKit JS v3 (full catalog, needs tokens)
- ├─ Player (module-level HTMLAudioElement, Decky media proxy fallback; or MusicKit)
- └─ Python backend (main.py) ──► settings.json (library, resume positions, tokens)
-```
+## Privacy
 
-| Path | What it does |
-|---|---|
-| `main.py` | Backend: stores settings, podcast library and resume positions |
-| `src/lib/apple.ts` | Apple search, charts and feeds via Decky's `fetchNoCors` |
-| `src/lib/feed.ts` | Parses podcast RSS feeds with the browser's XML parser |
-| `src/lib/player.ts` | Playback engine shared by podcasts, previews and MusicKit |
-| `src/lib/musickit.ts` | Loads and wraps MusicKit JS |
-| `src/components/*` | Quick Access Menu UI |
-| `tools/generate_developer_token.py` | Makes a MusicKit developer token from your `.p8` key |
-| `tests/` | Backend unit tests and the end-to-end UI harness (`tests/ui`) |
-| `docs/DECKY_PLATFORM_NOTES.md` | Decky and Steam platform rules this plugin follows, with sources |
+Sidetrack talks only to Apple's services and to the podcast feeds you choose. Your library, resume
+points and sign-in are stored only on your Deck.
 
-Settings are stored in `~/homebrew/settings/decky-apple-music/settings.json`. Your developer and user
-tokens are stored there in plain text, so treat that file like a password.
+---
 
-## Development
+Sidetrack is an unofficial, independent project. It is not affiliated with, endorsed by, or
+sponsored by Apple Inc. Apple Music and Apple Podcasts are trademarks of Apple Inc., used here only
+to describe what Sidetrack works with.
 
-```bash
-pnpm install
-pnpm watch          # rebuild on change
-pnpm typecheck
-python3 -m unittest discover tests
-pnpm build && pnpm build:harness && pnpm test:ui   # end-to-end harness in Chromium
-```
+For developers: see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) and
+[docs/DECKY_PLATFORM_NOTES.md](docs/DECKY_PLATFORM_NOTES.md).
 
-## Roadmap
-
-- Download podcast episodes for offline play
-- Queue / up next and auto-play next episode
-- Steam media controls (lock-screen style) integration
-- Apple Music library and recently played (needs a working MusicKit session)
-
-## License
-
-MIT
+License: MIT

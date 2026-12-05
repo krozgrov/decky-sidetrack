@@ -1,10 +1,14 @@
 {
-  "name": "Apple Music & Podcasts",
+  "name": "Sidetrack",
   "author": "krozgrov",
   "flags": [],
   "api_version": 1,
   "publish": {
-    "tags": ["music", "podcasts", "audio", "apple"],
-    "description": "Listen to Apple Podcasts and Apple Music from the Quick Access Menu while you game."
+    "tags": [
+      "music",
+      "podcasts",
+      "audio"
+    ],
+    "description": "Music and podcasts while you play. Works with Apple Music and Apple Podcasts."
   }
 }
