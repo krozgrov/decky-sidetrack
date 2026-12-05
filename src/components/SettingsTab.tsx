@@ -19,7 +19,7 @@ import { developerToken } from "../lib/token";
 
 const DEFAULTS: Settings = {
   country: "us",
-  signinPageUrl: "https://krozgrov.github.io/decky-sidetrack/signin/",
+  signinPageUrl: "https://krozgrov.github.io/decky-sidetracks/signin/",
   subscriptions: [],
   volume: 0.8,
   playbackRate: 1,
@@ -37,7 +37,7 @@ export async function initMusicKitFromSettings(s: Settings): Promise<void> {
   try {
     await mk.configure(dev, s.musicUserToken);
   } catch (e) {
-    console.warn("[sidetrack] MusicKit init failed", e);
+    console.warn("[sidetracks] MusicKit init failed", e);
   }
 }
 
@@ -48,6 +48,7 @@ export function SettingsTab() {
   const [apple, setApple] = useState<string | null>(null);
   const [diagError, setDiagError] = useState<string | null>(null);
   const [diagBusy, setDiagBusy] = useState(false);
+  const [playback, setPlayback] = useState<mk.PlaybackCheck | null>(null);
   const [userToken, setUserToken] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -58,7 +59,7 @@ export function SettingsTab() {
         setUserToken(v.musicUserToken);
       })
       .catch((e) => {
-        console.error("[sidetrack] get_settings failed", e);
+        console.error("[sidetracks] get_settings failed", e);
         setLoadError(errText(e));
         setS(DEFAULTS);
       });
@@ -71,13 +72,17 @@ export function SettingsTab() {
     const appleCheck = checkAppleReachable()
       .then(() => setApple("reachable"))
       .catch((e) => setApple(`unreachable (${errText(e)})`));
+    const playbackCheck = mk
+      .playbackCheck()
+      .then(setPlayback)
+      .catch(() => setPlayback(null));
     try {
       setDiag(await withTimeout(getDiagnostics(), 10000, "Plugin backend"));
     } catch (e) {
       setDiag(null);
       setDiagError(errText(e));
     }
-    await appleCheck;
+    await Promise.all([appleCheck, playbackCheck]);
     setDiagBusy(false);
   };
 
@@ -99,7 +104,7 @@ export function SettingsTab() {
     try {
       await mk.configure(dev, user || undefined);
     } catch (e) {
-      console.warn("[sidetrack] MusicKit configure failed", e);
+      console.warn("[sidetracks] MusicKit configure failed", e);
       toaster.toast({ title: "Apple Music", body: `Signed in, but MusicKit didn't load: ${errText(e)}` });
     }
   };
@@ -207,6 +212,20 @@ export function SettingsTab() {
           <PanelSectionRow>
             <div style={{ fontSize: 12, color: apple.startsWith("unreachable") ? "#ff6b6b" : undefined }}>
               Apple servers (via Decky): {apple}
+            </div>
+          </PanelSectionRow>
+        ) : null}
+        {playback ? (
+          <PanelSectionRow>
+            <div style={{ fontSize: 12, lineHeight: 1.5, wordBreak: "break-word" }}>
+              <div>MusicKit: {playback.musicKit}</div>
+              <div style={{ color: signedIn && !playback.signedIn ? "#ff6b6b" : undefined }}>
+                MusicKit signed in: {playback.signedIn ? "yes" : "no"}
+              </div>
+              <div style={{ color: playback.widevine.startsWith("available") ? undefined : "#ff6b6b" }}>
+                Widevine DRM: {playback.widevine}
+              </div>
+              <div style={{ opacity: 0.6 }}>Full-length songs need both. Otherwise songs play as 30-second previews.</div>
             </div>
           </PanelSectionRow>
         ) : null}
