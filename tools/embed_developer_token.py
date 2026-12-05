@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build Sidetrack's Apple MusicKit developer token into dist/index.js.
+"""Build SideTracks' Apple MusicKit developer token into dist/index.js.
 
 Run by the release workflow after `pnpm build`. Reads the MusicKit key from
 environment variables (GitHub Actions secrets), never from a file in the repo:
@@ -19,7 +19,7 @@ import time
 
 import jwt  # pyjwt
 
-PLACEHOLDER = "__SIDETRACK_DEVELOPER_TOKEN__"
+PLACEHOLDER = "__SIDETRACKS_DEVELOPER_TOKEN__"
 VALID_SECONDS = 180 * 86400  # Apple allows up to ~182 days
 
 

@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in Sidetrack doesn't work
+description: Something in SideTracks doesn't work
 labels: [bug]
 body:
   - type: textarea
@@ -12,7 +12,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: Sidetrack version
+      label: SideTracks version
       placeholder: e.g. v0.2.0
     validations:
       required: true
@@ -27,7 +27,7 @@ body:
     id: diagnostics
     attributes:
       label: Diagnostics
-      description: In Sidetrack, open Settings → Run diagnostics and copy what it shows.
+      description: In SideTracks, open Settings → Run diagnostics and copy what it shows.
       render: text
   - type: markdown
     attributes:

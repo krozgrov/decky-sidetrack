@@ -1,4 +1,4 @@
-"""Backend for Sidetrack, a Decky plugin for Apple Music and Apple Podcasts.
+"""Backend for SideTracks, a Decky plugin for Apple Music and Apple Podcasts.
 
 Deliberately small: it only stores what must survive a reboot (settings,
 podcast library, resume positions) in Decky's per-plugin settings directory.
@@ -25,7 +25,7 @@ import decky  # provided by Decky Loader at runtime
 DEFAULT_SETTINGS: dict[str, Any] = {
     "country": "us",
     # HTTPS page the phone opens; see site/signin and docs/DECKY_PLATFORM_NOTES.md
-    "signinPageUrl": "https://krozgrov.github.io/decky-sidetrack/signin/",
+    "signinPageUrl": "https://krozgrov.github.io/decky-sidetracks/signin/",
     "subscriptions": [],  # [{collectionId, title, artist, artwork, feedUrl}]
     "progress": {},  # {episodeGuid: seconds}
     "history": {},  # {episodeGuid: {title, show, artwork, url, duration, feedUrl, position, updated}}
@@ -34,9 +34,12 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "musicDeveloperToken": "",
     "musicUserToken": "",
 }
-# Before the repository was renamed to decky-sidetrack.
-OLD_PLUGIN_FOLDER = "decky-apple-music"
-OLD_SIGNIN_PAGE_URL = "https://krozgrov.github.io/decky-apple-music/signin/"
+# Earlier names of the plugin, newest first: settings are imported from the first one found.
+OLD_PLUGIN_FOLDERS = ("decky-sidetrack", "decky-apple-music")
+OLD_SIGNIN_PAGE_URLS = (
+    "https://krozgrov.github.io/decky-sidetrack/signin/",
+    "https://krozgrov.github.io/decky-apple-music/signin/",
+)
 MAX_PROGRESS_ENTRIES = 500
 MAX_HISTORY_ENTRIES = 30
 FINISHED_WITHIN_SECONDS = 30  # this close to the end counts as finished (5% for short audio)
@@ -53,7 +56,7 @@ MAX_REQUEST_BYTES = 16 * 1024
 
 CALLBACK_PAGE = b"""<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Sidetrack</title>
+<title>SideTracks</title>
 <style>body{font-family:system-ui,sans-serif;background:#111;color:#eee;display:grid;place-items:center;
 min-height:90vh;margin:0;text-align:center;padding:1rem}h1{font-size:1.4rem}.err{color:#ff6b6b}</style>
 </head><body><main><h1 id="t">Finishing sign-in\u2026</h1><p id="m"></p></main>
@@ -116,10 +119,13 @@ class Plugin:
         path = self.settings_path
         if not os.path.exists(path):
             # Installed under the old name? Bring over the library, resume points and sign-in.
-            old = os.path.join(os.path.dirname(decky.DECKY_PLUGIN_SETTINGS_DIR), OLD_PLUGIN_FOLDER, "settings.json")
-            if os.path.exists(old):
-                path = old
-                decky.logger.info("Importing settings from the previous plugin name")
+            parent = os.path.dirname(decky.DECKY_PLUGIN_SETTINGS_DIR)
+            for folder in OLD_PLUGIN_FOLDERS:
+                old = os.path.join(parent, folder, "settings.json")
+                if os.path.exists(old):
+                    path = old
+                    decky.logger.info(f"Importing settings from {folder}")
+                    break
         try:
             with open(path, "r", encoding="utf-8") as f:
                 self.settings.update(json.load(f))
@@ -127,18 +133,18 @@ class Plugin:
             pass  # first run: no settings saved yet, keep defaults
         except Exception as e:  # corrupt file: keep defaults
             decky.logger.error(f"Failed to read settings: {e}")
-        if self.settings.get("signinPageUrl") == OLD_SIGNIN_PAGE_URL:
+        if self.settings.get("signinPageUrl") in OLD_SIGNIN_PAGE_URLS:
             self.settings["signinPageUrl"] = DEFAULT_SETTINGS["signinPageUrl"]
 
     async def _main(self):
         self._ensure()
-        decky.logger.info("Sidetrack backend loaded")
+        decky.logger.info("SideTracks backend loaded")
 
     async def _unload(self):
         await self._stop_pairing()
         if getattr(self, "settings_path", None):
             self._save()
-        decky.logger.info("Sidetrack backend unloaded")
+        decky.logger.info("SideTracks backend unloaded")
 
     async def _uninstall(self):
         pass

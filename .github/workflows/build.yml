@@ -50,15 +50,15 @@ jobs:
 
       - name: Package plugin zip
         run: |
-          NAME=decky-sidetrack
+          NAME=decky-sidetracks
           mkdir -p out/$NAME
           cp -r dist main.py plugin.json package.json LICENSE README.md out/$NAME/
           cd out && zip -r $NAME.zip $NAME
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: decky-sidetrack
-          path: out/decky-sidetrack.zip
+          name: decky-sidetracks
+          path: out/decky-sidetracks.zip
 
   release:
     # Publishes a GitHub Release with the plugin zip when either:
@@ -92,7 +92,7 @@ jobs:
       - if: steps.version.outputs.publish == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: decky-sidetrack
+          name: decky-sidetracks
       # Only this job can read the MusicKit key: it lives in the "release" environment,
       # which only main and v* tags may use. The token is made fresh and built into the zip.
       - if: steps.version.outputs.publish == 'true'
@@ -107,10 +107,10 @@ jobs:
           MUSICKIT_TEAM_ID: ${{ secrets.MUSICKIT_TEAM_ID }}
         run: |
           pip install --quiet --require-hashes -r tools/requirements-release.txt
-          unzip -q decky-sidetrack.zip -d pkg
-          python tools/embed_developer_token.py pkg/decky-sidetrack/dist/index.js
-          rm decky-sidetrack.zip
-          (cd pkg && zip -qr ../decky-sidetrack.zip decky-sidetrack)
+          unzip -q decky-sidetracks.zip -d pkg
+          python tools/embed_developer_token.py pkg/decky-sidetracks/dist/index.js
+          rm decky-sidetracks.zip
+          (cd pkg && zip -qr ../decky-sidetracks.zip decky-sidetracks)
       - if: steps.version.outputs.publish == 'true'
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
@@ -118,4 +118,4 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: ${{ steps.version.outputs.tag }}
           generate_release_notes: true
-          files: decky-sidetrack.zip
+          files: decky-sidetracks.zip

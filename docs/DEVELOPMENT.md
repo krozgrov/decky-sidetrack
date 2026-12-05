@@ -1,4 +1,4 @@
-# Sidetrack: developer guide
+# SideTracks: developer guide
 
 Technical details that used to live in the README. Users don't need any of this.
 
@@ -8,7 +8,7 @@ Technical details that used to live in the README. Users don't need any of this.
 pnpm install
 pnpm build
 # copy to the device (Decky's plugin folder is ~/homebrew/plugins)
-rsync -av --exclude node_modules ./ deck@steamdeck:~/homebrew/plugins/decky-sidetrack/
+rsync -av --exclude node_modules ./ deck@steamdeck:~/homebrew/plugins/decky-sidetracks/
 ssh deck@steamdeck 'sudo systemctl restart plugin_loader'
 ```
 
@@ -18,8 +18,8 @@ ssh deck@steamdeck 'sudo systemctl restart plugin_loader'
 Apple only allows full-length Apple Music playback outside its own apps through **MusicKit JS**, which
 needs two things:
 
-1. **A developer token.** It identifies Sidetrack to Apple. Users never see it: release builds
-   make a fresh one from Sidetrack's MusicKit key and build it into `dist/index.js`
+1. **A developer token.** It identifies SideTracks to Apple. Users never see it: release builds
+   make a fresh one from SideTracks' MusicKit key and build it into `dist/index.js`
    (`tools/embed_developer_token.py`, run by the Build workflow's release job). Set it up once:
    - In the Apple Developer portal, register a **Media ID** with **MusicKit**, then create a key
      under **Keys** with **Media Services** linked to it. Download the `.p8` file (once only) and
@@ -47,7 +47,7 @@ needs two things:
    (home-network) address.
 
    The phone page is `site/signin/index.html`, published by GitHub Pages at
-   `https://krozgrov.github.io/decky-sidetrack/signin/`. You can host the page on any HTTPS site instead and set
+   `https://krozgrov.github.io/decky-sidetracks/signin/`. You can host the page on any HTTPS site instead and set
    `signinPageUrl` in the plugin's `settings.json`.
 
 **Known limitation:** Apple Music tracks are DRM-protected (Widevine on Linux). Whether the Steam
@@ -83,7 +83,7 @@ Quick Access Menu (React, @decky/ui)
 | `tests/` | Backend unit tests and the end-to-end UI harness (`tests/ui`) |
 | `docs/DECKY_PLATFORM_NOTES.md` | Decky and Steam platform rules this plugin follows, with sources |
 
-Settings are stored in `~/homebrew/settings/decky-sidetrack/settings.json`. Your developer and user
+Settings are stored in `~/homebrew/settings/decky-sidetracks/settings.json`. Your developer and user
 tokens are stored there in plain text, so treat that file like a password.
 
 ## Development

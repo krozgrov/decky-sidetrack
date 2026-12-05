@@ -109,7 +109,7 @@ Steam's own QAM row, which highlights inside its bounds (`src/components/ListRow
 Zip layout (from the template README):
 
 ```
-decky-sidetrack/
+decky-sidetracks/
   dist/index.js      required
   package.json       required
   plugin.json        required

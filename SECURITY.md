@@ -3,19 +3,19 @@
 ## Reporting a vulnerability
 
 Please **don't open a public issue** for security problems. Report them privately through
-[GitHub's private vulnerability reporting](https://github.com/krozgrov/decky-sidetrack/security/advisories/new)
+[GitHub's private vulnerability reporting](https://github.com/krozgrov/decky-sidetracks/security/advisories/new)
 (Security tab → **Report a vulnerability**).
 
-Include what you found, how to reproduce it, and which Sidetrack version you used. You'll get a
+Include what you found, how to reproduce it, and which SideTracks version you used. You'll get a
 reply within a week. Fixes ship as a new release.
 
 ## Supported versions
 
 Only the latest release gets security fixes.
 
-## What Sidetrack stores
+## What SideTracks stores
 
-Sidetrack keeps your podcast library, resume points and Apple Music sign-in in Decky's settings
+SideTracks keeps your podcast library, resume points and Apple Music sign-in in Decky's settings
 folder on your Steam Deck (`~/homebrew/settings/`). Nothing is sent anywhere except Apple's
 services and the podcast feeds you choose. Phone sign-in listens only on your local network, for
 5 minutes, for one sign-in protected by a one-time code.

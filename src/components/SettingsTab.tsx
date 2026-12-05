@@ -19,7 +19,7 @@ import { developerToken } from "../lib/token";
 
 const DEFAULTS: Settings = {
   country: "us",
-  signinPageUrl: "https://krozgrov.github.io/decky-sidetrack/signin/",
+  signinPageUrl: "https://krozgrov.github.io/decky-sidetracks/signin/",
   subscriptions: [],
   volume: 0.8,
   playbackRate: 1,
@@ -37,7 +37,7 @@ export async function initMusicKitFromSettings(s: Settings): Promise<void> {
   try {
     await mk.configure(dev, s.musicUserToken);
   } catch (e) {
-    console.warn("[sidetrack] MusicKit init failed", e);
+    console.warn("[sidetracks] MusicKit init failed", e);
   }
 }
 
@@ -59,7 +59,7 @@ export function SettingsTab() {
         setUserToken(v.musicUserToken);
       })
       .catch((e) => {
-        console.error("[sidetrack] get_settings failed", e);
+        console.error("[sidetracks] get_settings failed", e);
         setLoadError(errText(e));
         setS(DEFAULTS);
       });
@@ -104,7 +104,7 @@ export function SettingsTab() {
     try {
       await mk.configure(dev, user || undefined);
     } catch (e) {
-      console.warn("[sidetrack] MusicKit configure failed", e);
+      console.warn("[sidetracks] MusicKit configure failed", e);
       toaster.toast({ title: "Apple Music", body: `Signed in, but MusicKit didn't load: ${errText(e)}` });
     }
   };
