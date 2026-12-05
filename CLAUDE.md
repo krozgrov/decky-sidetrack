@@ -12,8 +12,9 @@ Commit messages and PR titles follow [Conventional Commits](https://www.conventi
 Dependabot uses `chore(deps)` and `chore(actions)`.
 
 ## Releases
-Tag `main` with `vX.Y.Z` (matching `version` in package.json). The Build workflow then
-attaches `decky-apple-music.zip` to a GitHub Release.
+Bump `version` in package.json in a PR (e.g. `chore: release v0.2.0`) and merge it. The Build
+workflow on `main` sees a version with no release yet, creates tag `vX.Y.Z` and publishes a
+GitHub Release with `decky-apple-music.zip`. Pushing a `vX.Y.Z` tag by hand also works.
 
 ## Checks before opening a PR
 - `pnpm typecheck && pnpm build`
