@@ -21,6 +21,14 @@ decky = types.ModuleType("decky")
 decky.DECKY_PLUGIN_SETTINGS_DIR = settings_dir
 decky.logger = logging.getLogger("plugin")
 logging.basicConfig(stream=sys.stderr, level=logging.INFO)
+
+
+async def _emit(event, *args):
+    sys.stdout.write(json.dumps({"event": event, "args": list(args)}) + "\n")
+    sys.stdout.flush()
+
+
+decky.emit = _emit
 sys.modules["decky"] = decky
 sys.modules["decky_plugin"] = decky
 

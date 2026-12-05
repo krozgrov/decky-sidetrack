@@ -15,6 +15,14 @@ _tmp = tempfile.mkdtemp()
 decky = types.ModuleType("decky")
 decky.DECKY_PLUGIN_SETTINGS_DIR = _tmp
 decky.logger = types.SimpleNamespace(info=print, error=print, warning=print)
+EMITTED = []
+
+
+async def _emit(event, *args):
+    EMITTED.append((event, args))
+
+
+decky.emit = _emit
 sys.modules["decky"] = decky
 sys.path.insert(0, ROOT)
 
@@ -23,7 +31,8 @@ import main  # noqa: E402
 # Modules known to be inside Decky Loader's frozen Python: imported by Decky
 # itself (see its backend/decky_loader and pyinstaller.spec hiddenimports).
 # Anything else may be missing on a real device and stops the backend loading.
-ALLOWED_IMPORTS = {"json", "os", "sys", "platform", "typing", "decky"}
+# socket: asyncio can't work without it, so it is always in the bundle.
+ALLOWED_IMPORTS = {"asyncio", "json", "os", "socket", "sys", "platform", "time", "typing", "decky"}
 
 
 class FreshSettingsDir(unittest.TestCase):
@@ -63,12 +72,98 @@ class DeckyProtocolTests(FreshSettingsDir):
             "get_progress": [["a"]],
             "save_progress": ["a", 30.5],
             "get_diagnostics": [],
+            "start_phone_signin": [],
+            "cancel_phone_signin": [],
         }
         public = {n for n in dir(main.Plugin) if not n.startswith("_") and callable(getattr(main.Plugin, n))}
         self.assertEqual(public, set(calls), "update this test when adding backend methods")
-        for name, args in calls.items():
-            args = json.loads(json.dumps(args))
-            json.dumps(asyncio.run(getattr(p, name)(*args)))
+        async def run_all():
+            for name, args in calls.items():
+                args = json.loads(json.dumps(args))
+                json.dumps(await getattr(p, name)(*args))
+
+        asyncio.run(run_all())
+
+
+class PhoneSigninTests(FreshSettingsDir, unittest.IsolatedAsyncioTestCase):
+    """The pairing endpoint, over real sockets."""
+
+    async def asyncSetUp(self):
+        EMITTED.clear()
+        self.p = main.Plugin()
+        self.info = await self.p.start_phone_signin()
+        host, port = self.info["deckUrl"].removeprefix("http://").split(":")
+        self.addr = (host, int(port))
+
+    async def asyncTearDown(self):
+        await self.p.cancel_phone_signin()
+
+    async def request(self, raw: bytes) -> tuple[int, bytes]:
+        reader, writer = await asyncio.open_connection(*self.addr)
+        writer.write(raw)
+        await writer.drain()
+        data = await reader.read()
+        writer.close()
+        head, _, body = data.partition(b"\r\n\r\n")
+        return int(head.split(b" ")[1]), body
+
+    async def post_pair(self, payload: dict) -> tuple[int, dict]:
+        import json
+
+        body = json.dumps(payload).encode()
+        status, out = await self.request(
+            b"POST /pair HTTP/1.1\r\nHost: deck\r\nContent-Type: application/json\r\n"
+            + f"Content-Length: {len(body)}\r\n\r\n".encode() + body
+        )
+        return status, json.loads(out)
+
+    async def test_returns_lan_url_and_one_time_code(self):
+        self.assertTrue(self.info["deckUrl"].startswith("http://"))
+        self.assertEqual(len(self.info["code"]), 32)
+        self.assertEqual(self.info["expiresIn"], main.PAIRING_TTL_SECONDS)
+
+    async def test_callback_page_served(self):
+        status, body = await self.request(b"GET /callback HTTP/1.1\r\nHost: deck\r\n\r\n")
+        self.assertEqual(status, 200)
+        self.assertIn(b"/pair", body)
+
+    async def test_unknown_path_404(self):
+        status, _ = await self.request(b"GET /settings.json HTTP/1.1\r\nHost: deck\r\n\r\n")
+        self.assertEqual(status, 404)
+
+    async def test_wrong_code_rejected_and_nothing_saved(self):
+        status, out = await self.post_pair({"code": "0" * 32, "token": "stolen"})
+        self.assertEqual(status, 403)
+        self.assertFalse(out["ok"])
+        self.assertEqual(self.p.settings["musicUserToken"], "")
+        self.assertEqual(EMITTED, [])
+
+    async def test_right_code_saves_token_emits_and_closes(self):
+        status, out = await self.post_pair({"code": self.info["code"], "token": "user-token-123"})
+        self.assertEqual((status, out["ok"]), (200, True))
+        self.assertEqual(self.p.settings["musicUserToken"], "user-token-123")
+        reloaded = main.Plugin()
+        self.assertEqual((await reloaded.get_settings())["musicUserToken"], "user-token-123")
+        await asyncio.sleep(0.05)
+        self.assertEqual(EMITTED, [("phone_signin", ({"ok": True},))])
+        with self.assertRaises(OSError):  # single use: endpoint is gone
+            await asyncio.open_connection(*self.addr)
+
+    async def test_expired_code_rejected(self):
+        self.p._pair_expires = 0
+        status, out = await self.post_pair({"code": self.info["code"], "token": "late"})
+        self.assertEqual(status, 410)
+        self.assertEqual(self.p.settings["musicUserToken"], "")
+
+    async def test_missing_token_rejected(self):
+        status, _ = await self.post_pair({"code": self.info["code"], "token": ""})
+        self.assertEqual(status, 400)
+
+    async def test_oversized_body_rejected(self):
+        status, _ = await self.request(
+            b"POST /pair HTTP/1.1\r\nHost: deck\r\nContent-Length: 999999\r\n\r\n"
+        )
+        self.assertEqual(status, 400)
 
 
 class PluginTests(FreshSettingsDir):

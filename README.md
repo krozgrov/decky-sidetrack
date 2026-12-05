@@ -51,9 +51,21 @@ needs two things:
    python3 tools/generate_developer_token.py --team-id TEAMID --key-id KEYID --key AuthKey_KEYID.p8
    ```
    Paste the token into the plugin's **Settings** tab. It lasts up to 180 days.
-2. **Your Apple Music sign-in.** Apple's sign-in popup is not expected to open inside Game Mode
-   (see `docs/DECKY_PLATFORM_NOTES.md`). For now, paste a Music User Token into the optional field.
-   A phone sign-in with a QR code is planned.
+2. **Your Apple Music sign-in, from your phone.** Apple's sign-in popup can't open inside Game Mode
+   (see `docs/DECKY_PLATFORM_NOTES.md`), so in **Settings** choose **Sign in with your phone**. The
+   Deck shows a QR code; scan it with a phone on the same Wi-Fi, tap **Sign in with Apple Music**
+   and sign in. The phone hands the sign-in back to the Deck and the QR code closes.
+
+   How it stays safe: the Deck listens only on your local network, only for 5 minutes, and only
+   for one sign-in with a random one-time code from the QR code. Tokens travel in the URL fragment,
+   which browsers never send to a web server, and the phone page only talks to a private
+   (home-network) address.
+
+   The phone page is `site/signin/index.html`, published by GitHub Pages at
+   `https://krozgrov.github.io/decky-apple-music/signin/`. GitHub Pages needs this repository to be
+   public (or a paid GitHub plan). You can host the page on any HTTPS site instead and set
+   `signinPageUrl` in the plugin's `settings.json`. A Music User Token can also be pasted by hand
+   under **Music user token (advanced)**.
 
 **Known limitation:** Apple Music tracks are DRM-protected (Widevine on Linux). Whether the Steam
 client's built-in Chromium can decrypt them depends on the Steam client build. If full tracks fail with a
