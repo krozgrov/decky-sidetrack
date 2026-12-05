@@ -35,6 +35,18 @@ function makeWav(seconds = 15, rate = 8000) {
   return buf;
 }
 const WAV = makeWav();
+const SIGNIN_PAGE = "https://krozgrov.github.io/decky-apple-music/signin/";
+const FAKE_DEV_TOKEN = "eyJhbGciOiJFUzI1NiIsImtpZCI6IlRFU1QifQ.eyJpc3MiOiJURVNUIn0.fake-signature";
+// Stands in for Apple's MusicKit JS on the phone: configure() then authorize() returns a token.
+const FAKE_MUSICKIT = `
+  window.MusicKit = {
+    configure: async ({ developerToken }) => {
+      if (!developerToken) throw new Error("no developer token");
+      return { authorize: async () => "fake-music-user-token" };
+    },
+  };
+  document.dispatchEvent(new Event("musickitloaded"));
+`;
 
 /** What Apple (and podcast hosts) would answer, keyed by the real URL. */
 function fixtureFor(url) {
@@ -76,6 +88,10 @@ class Backend {
       while ((i = buf.indexOf("\n")) >= 0) {
         const msg = JSON.parse(buf.slice(0, i));
         buf = buf.slice(i + 1);
+        if (msg.event) {
+          this.onEvent?.(msg.event, msg.args);
+          continue;
+        }
         this.pending.get(msg.id)?.(msg);
         this.pending.delete(msg.id);
       }
@@ -109,6 +125,8 @@ async function startPlugin(browser, { dead = false, blockDirectMedia = false } =
     if (m.type() === "error") problems.push(`console error: ${m.text()}`);
   });
   await page.exposeFunction("__pyCall", (method, args) => backend.call(method, args));
+  backend.onEvent = (event, args) =>
+    page.evaluate(([e, a]) => window.__emit(e, a), [event, args]).catch(() => {});
 
   await page.route("**/*", async (route) => {
     const url = route.request().url();
@@ -173,9 +191,8 @@ const scenarios = {
     const ctx = await startPlugin(browser);
     await tab(ctx.page, "Settings");
     await ctx.page.getByLabel("Store country").waitFor();
-    await ctx.page.getByText("Connect Apple Music", { exact: true }).waitFor();
-    if (!(await ctx.page.getByRole("button", { name: "Connect Apple Music" }).isDisabled())) {
-      throw new Error("connect should stay disabled without a developer token");
+    if (!(await ctx.page.getByRole("button", { name: "Sign in with your phone" }).isDisabled())) {
+      throw new Error("phone sign-in should stay disabled without a developer token");
     }
     await ctx.page.getByText("Paste a developer token above to enable.").waitFor();
     await ctx.page.getByText(/Not needed for 30-second previews or podcasts/).waitFor();
@@ -244,11 +261,81 @@ const scenarios = {
     return ctx;
   },
 
+  async "phone sign-in: QR code, phone signs in with Apple, Deck receives the token"(browser) {
+    const ctx = await startPlugin(browser);
+    await tab(ctx.page, "Settings");
+    await ctx.page.getByLabel("Developer token (JWT)").fill(FAKE_DEV_TOKEN);
+    await ctx.page.getByRole("button", { name: "Sign in with your phone" }).click();
+    const qr = ctx.page.locator("svg[data-signin-url]");
+    await qr.waitFor();
+    await ctx.page.getByTestId("signin-countdown").waitFor();
+    const url = await qr.getAttribute("data-signin-url");
+    const u = new URL(url);
+    if (u.origin + u.pathname !== SIGNIN_PAGE) throw new Error(`QR points at ${u.origin + u.pathname}`);
+    const frag = new URLSearchParams(u.hash.slice(1));
+    if (frag.get("dt") !== FAKE_DEV_TOKEN || !/^[0-9a-f]{32}$/.test(frag.get("code"))) {
+      throw new Error(`bad QR fragment: ${u.hash}`);
+    }
+
+    // The phone: its own browser, the real sign-in page, Apple's MusicKit faked.
+    const phone = await browser.newContext({ ...require("playwright").devices["iPhone 13"] });
+    const ph = await phone.newPage();
+    const phoneProblems = [];
+    ph.on("pageerror", (e) => phoneProblems.push(`phone page error: ${e.message}`));
+    await phone.route("https://krozgrov.github.io/**", (r) =>
+      r.fulfill({ contentType: "text/html", body: fs.readFileSync(path.join(ROOT, "site", "signin", "index.html")) }),
+    );
+    await phone.route("https://js-cdn.music.apple.com/**", (r) =>
+      r.fulfill({ contentType: "text/javascript", body: FAKE_MUSICKIT }),
+    );
+    // CI machines rarely have a home-network (private) address, which the page insists on.
+    // Present the Deck to the phone as 10.0.0.99 and forward that to the real endpoint.
+    const realDeck = frag.get("deck");
+    const fakeDeck = `http://10.0.0.99:${new URL(realDeck).port}`;
+    await phone.route(`${fakeDeck}/**`, async (r) => {
+      const res = await r.fetch({ url: r.request().url().replace(fakeDeck, realDeck) });
+      await r.fulfill({ response: res });
+    });
+    frag.set("deck", fakeDeck);
+    await ph.goto(`${SIGNIN_PAGE}#${frag}`);
+    if ((await ph.evaluate(() => location.hash)) !== "") throw new Error("phone page kept tokens in the URL");
+    await ph.getByRole("button", { name: "Sign in with Apple Music" }).click();
+    await ph.getByText("Signed in! ✅").waitFor({ timeout: 15000 });
+    await phone.close();
+    if (phoneProblems.length) throw new Error(phoneProblems.join("\n"));
+
+    // The Deck notices, saves the token and updates the UI.
+    await ctx.page.getByText("Signed in ✅").waitFor();
+    await ctx.page.getByTestId("signin-status").filter({ hasText: "Signed in to Apple Music" }).waitFor();
+    if (ctx.backend.settingsFile().musicUserToken !== "fake-music-user-token") throw new Error("token not saved");
+    if (ctx.backend.settingsFile().musicDeveloperToken !== FAKE_DEV_TOKEN) throw new Error("dev token not saved");
+    // MusicKit itself can't load in the harness (no Apple CDN); that warning is expected.
+    ctx.problems = ctx.problems.filter((p) => !/MusicKit|musickit|net::ERR_FAILED/.test(p));
+    return ctx;
+  },
+
+  async "phone sign-in: a forged code is refused and the Deck stays signed out"(browser) {
+    const ctx = await startPlugin(browser);
+    await tab(ctx.page, "Settings");
+    await ctx.page.getByLabel("Developer token (JWT)").fill(FAKE_DEV_TOKEN);
+    await ctx.page.getByRole("button", { name: "Sign in with your phone" }).click();
+    const url = new URL(await ctx.page.locator("svg[data-signin-url]").getAttribute("data-signin-url"));
+    const deck = new URLSearchParams(url.hash.slice(1)).get("deck");
+    const phone = await browser.newContext();
+    const ph = await phone.newPage();
+    await ph.goto(`${deck}/callback#code=${"0".repeat(32)}&token=attacker`);
+    await ph.getByText("Wrong sign-in code. Scan the QR code on the Deck again.").waitFor();
+    await phone.close();
+    if (ctx.backend.settingsFile().musicUserToken) throw new Error("forged token was saved");
+    await ctx.page.getByTestId("signin-countdown").waitFor(); // still waiting for the real phone
+    return ctx;
+  },
+
   async "dead backend: settings still render and explain the problem"(browser) {
     const ctx = await startPlugin(browser, { dead: true });
     await tab(ctx.page, "Settings");
     await ctx.page.getByText(/Plugin backend did not respond within 10s/).waitFor({ timeout: 15000 });
-    await ctx.page.getByText("Connect Apple Music", { exact: true }).waitFor();
+    await ctx.page.getByRole("button", { name: "Sign in with your phone" }).waitFor();
     // previews don't need the backend at all
     await tab(ctx.page, "Music");
     await ctx.page.getByLabel("Songs, albums, artists").fill("harness");

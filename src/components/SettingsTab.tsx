@@ -1,11 +1,24 @@
-import { ButtonItem, DropdownItem, PanelSection, PanelSectionRow, TextField } from "@decky/ui";
+import { ButtonItem, DropdownItem, PanelSection, PanelSectionRow, showModal, TextField } from "@decky/ui";
 import { toaster } from "@decky/api";
 import { useEffect, useState } from "react";
-import { checkAppleReachable, Diagnostics, getDiagnostics, getSettings, setCountry, setSetting, Settings, withTimeout } from "../lib/backend";
+import {
+  checkAppleReachable,
+  Diagnostics,
+  getDiagnostics,
+  getSettings,
+  phoneSigninUrl,
+  setCountry,
+  setSetting,
+  Settings,
+  startPhoneSignin,
+  withTimeout,
+} from "../lib/backend";
+import { PhoneSigninModal } from "./PhoneSignin";
 import * as mk from "../lib/musickit";
 
 const DEFAULTS: Settings = {
   country: "us",
+  signinPageUrl: "https://krozgrov.github.io/decky-apple-music/signin/",
   subscriptions: [],
   volume: 0.8,
   playbackRate: 1,
@@ -36,7 +49,6 @@ export function SettingsTab() {
   const [devToken, setDevToken] = useState("");
   const [userToken, setUserToken] = useState("");
   const [busy, setBusy] = useState(false);
-  const [authorized, setAuthorized] = useState(mk.isAuthorized());
 
   useEffect(() => {
     withTimeout(getSettings(), 10000, "Plugin backend")
@@ -79,29 +91,55 @@ export function SettingsTab() {
     );
   }
 
-  const connect = async () => {
+  const signedIn = !!userToken.trim();
+
+  /** Apply saved tokens to MusicKit. Full playback is experimental; failures are reported, not fatal. */
+  const applyTokens = async (dev: string, user: string) => {
+    try {
+      await mk.configure(dev, user || undefined);
+    } catch (e) {
+      console.warn("[apple-music] MusicKit configure failed", e);
+      toaster.toast({ title: "Apple Music", body: `Signed in, but MusicKit didn't load: ${errText(e)}` });
+    }
+  };
+
+  const signInWithPhone = async () => {
+    const dev = devToken.trim();
     setBusy(true);
     try {
-      await setSetting("musicDeveloperToken", devToken.trim());
-      await mk.configure(devToken.trim(), userToken.trim() || undefined);
-      let token = userToken.trim();
-      if (!mk.isAuthorized()) token = await mk.authorize();
-      if (token) await setSetting("musicUserToken", token);
-      setUserToken(token);
-      setAuthorized(mk.isAuthorized());
-      toaster.toast({ title: "Apple Music", body: mk.isAuthorized() ? "Connected" : "Not authorized" });
+      await setSetting("musicDeveloperToken", dev);
+      const session = await withTimeout(startPhoneSignin(), 10000, "Plugin backend");
+      const url = phoneSigninUrl(s?.signinPageUrl || DEFAULTS.signinPageUrl, session, dev);
+      showModal(
+        <PhoneSigninModal
+          url={url}
+          expiresIn={session.expiresIn}
+          onSignedIn={async () => {
+            const fresh = await getSettings();
+            setUserToken(fresh.musicUserToken);
+            toaster.toast({ title: "Apple Music", body: "Signed in from your phone" });
+            await applyTokens(dev, fresh.musicUserToken);
+          }}
+        />,
+      );
     } catch (e) {
-      toaster.toast({ title: "Apple Music", body: `Could not connect: ${e}` });
+      toaster.toast({ title: "Apple Music", body: `Couldn't start phone sign-in: ${errText(e)}` });
     } finally {
       setBusy(false);
     }
+  };
+
+  const savePastedToken = async () => {
+    await setSetting("musicDeveloperToken", devToken.trim());
+    await setSetting("musicUserToken", userToken.trim());
+    toaster.toast({ title: "Apple Music", body: "Tokens saved" });
+    await applyTokens(devToken.trim(), userToken.trim());
   };
 
   const disconnect = async () => {
     await mk.unauthorize().catch(() => undefined);
     await setSetting("musicUserToken", "");
     setUserToken("");
-    setAuthorized(false);
   };
 
   return (
@@ -146,31 +184,41 @@ export function SettingsTab() {
           />
         </PanelSectionRow>
         <PanelSectionRow>
-          <TextField
-            label="Music user token (optional)"
-            description="Paste one if the sign-in window can't open in Game Mode."
-            bIsPassword
-            value={userToken}
-            onChange={(e) => setUserToken(e.target.value)}
-          />
+          <div style={{ fontSize: 12 }} data-testid="signin-status">
+            {signedIn ? "✅ Signed in to Apple Music" : "Not signed in"}
+          </div>
         </PanelSectionRow>
         <PanelSectionRow>
           <ButtonItem
             layout="below"
             disabled={busy || !devToken.trim()}
-            onClick={connect}
-            description={devToken.trim() ? undefined : "Paste a developer token above to enable."}
+            onClick={signInWithPhone}
+            description={devToken.trim() ? "Shows a QR code to scan with your phone." : "Paste a developer token above to enable."}
           >
-            {busy ? "Connecting…" : authorized ? "Reconnect" : "Connect Apple Music"}
+            {busy ? "Starting…" : signedIn ? "Sign in again with your phone" : "Sign in with your phone"}
           </ButtonItem>
         </PanelSectionRow>
-        {authorized ? (
+        {signedIn ? (
           <PanelSectionRow>
             <ButtonItem layout="below" onClick={disconnect}>
               Sign out
             </ButtonItem>
           </PanelSectionRow>
         ) : null}
+        <PanelSectionRow>
+          <TextField
+            label="Music user token (advanced)"
+            description="Only if you already have one. Phone sign-in fills this in for you."
+            bIsPassword
+            value={userToken}
+            onChange={(e) => setUserToken(e.target.value)}
+          />
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ButtonItem layout="below" disabled={!devToken.trim() || !userToken.trim()} onClick={savePastedToken}>
+            Save pasted tokens
+          </ButtonItem>
+        </PanelSectionRow>
       </PanelSection>
       <PanelSection title="Diagnostics">
         <PanelSectionRow>

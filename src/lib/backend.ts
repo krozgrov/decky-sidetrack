@@ -45,6 +45,7 @@ export interface Song {
 
 export interface Settings {
   country: string;
+  signinPageUrl: string;
   subscriptions: Podcast[];
   volume: number;
   playbackRate: number;
@@ -76,6 +77,20 @@ export interface Diagnostics {
   python: string;
   platform: string;
   settingsPath: string;
+}
+
+export interface PhoneSignin {
+  deckUrl: string;
+  code: string;
+  expiresIn: number;
+}
+export const startPhoneSignin = callable<[], PhoneSignin>("start_phone_signin");
+export const cancelPhoneSignin = callable<[], boolean>("cancel_phone_signin");
+
+/** The link inside the QR code. Everything is in the fragment, which browsers never send to the web server. */
+export function phoneSigninUrl(pageUrl: string, s: PhoneSignin, developerToken: string): string {
+  const hash = new URLSearchParams({ deck: s.deckUrl, code: s.code, dt: developerToken });
+  return `${pageUrl.split("#")[0]}#${hash}`;
 }
 
 export const getDiagnostics = callable<[], Diagnostics>("get_diagnostics");

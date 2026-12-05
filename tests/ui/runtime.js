@@ -13,7 +13,22 @@ const omit = (props, ...keys) => {
   return out;
 };
 
+const modalRoots = [];
 const DFL = {
+  showModal: (modal) => {
+    const el = document.createElement("div");
+    el.className = "modal";
+    document.body.appendChild(el);
+    const root = createRoot(el);
+    const Close = () => {
+      root.unmount();
+      el.remove();
+    };
+    root.render(React.cloneElement(modal, { closeModal: Close }));
+    modalRoots.push(Close);
+    return { Close, ClosedPromise: Promise.resolve() };
+  },
+  ModalRoot: ({ children }) => h("div", { role: "dialog" }, children),
   staticClasses: { Title: "title" },
   PanelSection: ({ title, children }) =>
     h("section", { "data-panel": title ?? "" }, title ? h("h2", null, title) : null, children),
@@ -47,6 +62,8 @@ window.SP_JSX = JSX;
 window.SP_REACTDOM = ReactDOM;
 window.DFL = DFL;
 window.__toasts = [];
+const listeners = new Map();
+window.__emit = (event, args) => (listeners.get(event) ?? []).forEach((l) => l(...args));
 
 window.__DECKY_SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED_deckyLoaderAPIInit = {
   connect(version, name) {
@@ -61,8 +78,11 @@ window.__DECKY_SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED_deckyLoaderAPIIn
       _name: name,
       call,
       callable: (method) => (...args) => call(method, ...args),
-      addEventListener: (_e, l) => l,
-      removeEventListener: () => {},
+      addEventListener: (e, l) => {
+        listeners.set(e, [...(listeners.get(e) ?? []), l]);
+        return l;
+      },
+      removeEventListener: (e, l) => listeners.set(e, (listeners.get(e) ?? []).filter((x) => x !== l)),
       toaster: { toast: (t) => window.__toasts.push(t) },
       getExternalResourceURL: proxy,
       fetchNoCors: (url, init) => fetch(proxy(url), { ...init, credentials: "include" }),

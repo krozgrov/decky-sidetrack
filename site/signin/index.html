@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Sign in to Apple Music · Steam Deck</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { font-family: system-ui, -apple-system, sans-serif; background: #111; color: #eee; margin: 0;
+           min-height: 100vh; display: grid; place-items: center; padding: 1.5rem; box-sizing: border-box; }
+    main { max-width: 26rem; text-align: center; }
+    h1 { font-size: 1.4rem; margin-bottom: .25rem; }
+    p { line-height: 1.45; opacity: .85; }
+    button { font: inherit; font-weight: 600; border: 0; border-radius: .75rem; padding: .9rem 1.4rem;
+             background: #fa2d48; color: #fff; width: 100%; margin-top: 1rem; cursor: pointer; }
+    button:disabled { opacity: .5; }
+    .err { color: #ff6b6b; opacity: 1; }
+    small { display: block; margin-top: 1.5rem; opacity: .6; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Apple Music for Steam Deck</h1>
+  <p id="msg">Sign in with your Apple Account to play full songs on your Deck.</p>
+  <button id="go" disabled>Sign in with Apple Music</button>
+  <small>Your Apple password goes only to Apple. This page sends the resulting sign-in
+    token straight to your Deck over your home network.</small>
+</main>
+<script>
+(() => {
+  // Everything arrives in the URL fragment, which browsers never send to this web server.
+  const params = new URLSearchParams(location.hash.slice(1));
+  history.replaceState(null, "", location.pathname);
+  const deck = params.get("deck") || "";
+  const code = params.get("code") || "";
+  const developerToken = params.get("dt") || "";
+  const msg = document.getElementById("msg");
+  const go = document.getElementById("go");
+  const fail = (text) => { msg.textContent = text; msg.className = "err"; go.disabled = true; };
+
+  // Only hand the token to a Deck on the local network (private IPv4 address).
+  const isLocalDeck = (url) => {
+    try {
+      const u = new URL(url);
+      if (u.protocol !== "http:" || u.pathname !== "/" || u.search || u.hash) return false;
+      const m = u.hostname.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+      if (!m) return false;
+      const [a, b] = [Number(m[1]), Number(m[2])];
+      return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+    } catch { return false; }
+  };
+
+  if (!deck || !code || !developerToken) return fail("This link is incomplete. Scan the QR code on your Deck again.");
+  if (!isLocalDeck(deck)) return fail("This link doesn't point to a Steam Deck on your home network.");
+  if (!/^[0-9a-f]{32}$/.test(code)) return fail("This link has an invalid code. Scan the QR code again.");
+
+  const backToDeck = (fragment) => {
+    location.href = `${deck.replace(/\/$/, "")}/callback#${new URLSearchParams({ code, ...fragment })}`;
+  };
+
+  let music;
+  document.addEventListener("musickitloaded", async () => {
+    try {
+      music = await MusicKit.configure({ developerToken, app: { name: "Decky Apple Music", build: "1.0" } });
+      go.disabled = false;
+    } catch (e) {
+      fail(`Apple rejected the developer token: ${e && e.message ? e.message : e}`);
+    }
+  });
+
+  go.addEventListener("click", async () => {
+    go.disabled = true;
+    msg.textContent = "Waiting for Apple…";
+    try {
+      const token = await music.authorize(); // opens Apple's sign-in window
+      if (!token) throw new Error("Apple didn't return a token");
+      msg.textContent = "Sending to your Deck…";
+      backToDeck({ token });
+    } catch (e) {
+      const text = e && e.message ? e.message : String(e);
+      fail(`Sign-in didn't finish: ${text}`);
+      go.disabled = false;
+    }
+  });
+
+  const s = document.createElement("script");
+  s.src = "https://js-cdn.music.apple.com/musickit/v3/musickit.js";
+  s.async = true;
+  s.onerror = () => fail("Couldn't load Apple's MusicKit. Check your phone's internet connection.");
+  document.head.appendChild(s);
+})();
+</script>
+</body>
+</html>

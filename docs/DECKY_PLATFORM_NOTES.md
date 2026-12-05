@@ -25,8 +25,10 @@ in `pyinstaller.spec` (`logging.handlers`, `sqlite3`, `http.server`, `socketserv
   the socket forever, so every `callable()` hangs. Always wrap calls in a timeout.
 - Third-party Python packages must be vendored in `py_modules/` (added to `sys.path`).
 
-**This plugin's rule:** `main.py` only stores data, using `json`, `os`, `typing` (and
-`sys`/`platform` for diagnostics). `tests/test_backend.py` enforces the allowlist.
+**This plugin's rule:** `main.py` stores data and runs the short-lived phone sign-in endpoint,
+using only `asyncio`, `socket`, `json`, `os`, `time`, `typing` (and `sys`/`platform` for
+diagnostics). Decky's own event loop is asyncio, which depends on `socket`, so both are always
+bundled. No `http.server`, `hmac` or `secrets`. `tests/test_backend.py` enforces the allowlist.
 
 ## 2. The `decky` module
 
@@ -72,11 +74,29 @@ every Apple request (`src/lib/apple.ts`).
 - **Popups:** the Steam UI isn't a normal browser tab. Decky opens external pages with
   `Navigation.NavigateToExternalWeb(url)`, not `window.open`. MusicKit's `authorize()`
   relies on a popup that reports back to its opener, so signing in to Apple Music from
-  Game Mode is not expected to work. The plan is a phone sign-in (QR code) that hands
-  the Music User Token to the Deck.
+  Game Mode is not expected to work. The plugin uses a phone sign-in instead (section 7a).
 - **DRM:** full Apple Music tracks need Widevine in the Steam client's Chromium build.
   Unverified, so full playback is experimental. 30-second previews and podcasts are
   plain audio files and need neither an account nor DRM.
+
+## 7a. Phone sign-in (QR code)
+
+1. `start_phone_signin()` opens an asyncio HTTP endpoint on the Deck's LAN address (never
+   `0.0.0.0`), on a random port, with a random 128-bit one-time code and a 5-minute expiry.
+2. The Deck shows a QR code for `<signinPageUrl>#deck=http://<ip>:<port>&code=<code>&dt=<developer token>`.
+   The page is HTTPS (MusicKit sign-in needs a secure origin), so it is hosted on GitHub Pages.
+3. The phone page checks the Deck address is a private IPv4 address and the code is 32 hex
+   characters, runs `MusicKit.authorize()`, then navigates to
+   `http://<deck>/callback#code=..&token=..`. A top-level navigation from HTTPS to a local
+   HTTP address is allowed where a `fetch` would be blocked as mixed content.
+4. The Deck's `/callback` page posts the fragment to `/pair` on its own origin. The backend
+   compares the code in constant time, saves `musicUserToken`, closes the endpoint (single
+   use) and calls `decky.emit("phone_signin", {"ok": true})`; the modal listens with
+   `addEventListener` and closes.
+
+Everything travels in URL fragments, which are never sent to a server, and both pages remove
+them from the address bar straight away. Tests: `PhoneSigninTests` in `tests/test_backend.py`
+and the two phone sign-in scenarios in the UI harness (a second browser plays the phone).
 
 ## 8. Packaging and distribution
 
@@ -104,7 +124,8 @@ license to be kept at the bottom of `LICENSE` when a plugin is derived from it.
   `main.py` runs behind it through `tests/ui/py_bridge.py`, which copies Decky's loading
   and messaging code. Apple's services are answered from `tests/ui/fixtures`.
   Scenarios: every tab renders, settings and diagnostics, a preview plays, the proxy
-  fallback, the podcast flow with library and resume, and a dead backend.
+  fallback, the podcast flow with library and resume, phone sign-in (a second browser
+  plays the phone, with Apple's MusicKit faked) and a forged code, and a dead backend.
 
 What only a device can confirm: Steam's real CSP and media policy, controller focus and
 navigation, MusicKit loading and DRM, and Apple's live responses.
