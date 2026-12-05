@@ -1,11 +1,11 @@
 name: Feature request
-description: An idea for Sidetrack
+description: An idea for SideTracks
 labels: [enhancement]
 body:
   - type: textarea
     id: idea
     attributes:
-      label: What would you like Sidetrack to do?
+      label: What would you like SideTracks to do?
     validations:
       required: true
   - type: textarea

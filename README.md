@@ -1,9 +1,9 @@
-# Sidetrack
+# SideTracks
 
-**Music and podcasts while you play.** Sidetrack adds Apple Podcasts and Apple Music to your Steam
+**Music and podcasts while you play.** SideTracks adds Apple Podcasts and Apple Music to your Steam
 Deck's Quick Access Menu (the `…` button), so you can listen without leaving your game.
 
-Sidetrack works on Steam Deck and other SteamOS devices with [Decky Loader](https://decky.xyz)
+SideTracks works on Steam Deck and other SteamOS devices with [Decky Loader](https://decky.xyz)
 installed.
 
 ## What you can do
@@ -20,24 +20,24 @@ installed.
   played** songs (see "Signing in" below)
 
 Audio keeps playing when you close the menu or switch games, and it mixes with your game's sound.
-Use the Now Playing controls at the top of Sidetrack to pause, skip, seek and change the volume.
+Use the Now Playing controls at the top of SideTracks to pause, skip, seek and change the volume.
 
 ## Install
 
 1. Install [Decky Loader](https://decky.xyz) if you haven't already.
-2. Download **`decky-sidetrack.zip`** from the [latest release](../../releases/latest).
+2. Download **`decky-sidetracks.zip`** from the [latest release](../../releases/latest).
 3. On your Deck, open the Quick Access Menu (`…`) → **Decky** → ⚙️ Settings. Turn on
    **Developer mode**, then go to the **Developer** tab and choose **Install plugin from ZIP file**.
-4. Open the Quick Access Menu again and find **Sidetrack** in the Decky tab.
+4. Open the Quick Access Menu again and find **SideTracks** in the Decky tab.
 
-Updating from a version before 0.3.0? Uninstall the old Sidetrack from Decky first. Your library,
-resume points and sign-in carry over.
+Updating from an older version (called Sidetrack, or Apple Music before 0.3.0)? Uninstall the old
+plugin from Decky first. Your library, resume points and sign-in carry over.
 
 ## Signing in to Apple Music (optional)
 
 You don't need to sign in for podcasts or song previews.
 
-To see your own library, open **Settings** in Sidetrack and choose **Sign in with your phone**:
+To see your own library, open **Settings** in SideTracks and choose **Sign in with your phone**:
 
 1. A QR code appears on your Deck.
 2. Scan it with your phone's camera. Your phone must be on the same Wi-Fi as your Deck.
@@ -48,7 +48,7 @@ The QR code only works for 5 minutes, and only once. Your sign-in goes straight 
 your Deck over your home network.
 
 Full-length songs need an Apple Music subscription. If a song can't play in full on your device,
-Sidetrack plays its 30-second preview instead.
+SideTracks plays its 30-second preview instead.
 
 ## Troubleshooting
 
@@ -62,14 +62,14 @@ Found a bug? [Open an issue](../../issues) and include the diagnostics output.
 
 ## Privacy
 
-Sidetrack talks only to Apple's services and to the podcast feeds you choose. Your library, resume
+SideTracks talks only to Apple's services and to the podcast feeds you choose. Your library, resume
 points and sign-in are stored only on your Deck.
 
 ---
 
-Sidetrack is an unofficial, independent project. It is not affiliated with, endorsed by, or
+SideTracks is an unofficial, independent project. It is not affiliated with, endorsed by, or
 sponsored by Apple Inc. Apple Music and Apple Podcasts are trademarks of Apple Inc., used here only
-to describe what Sidetrack works with.
+to describe what SideTracks works with.
 
 For developers: see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) and
 [docs/DECKY_PLATFORM_NOTES.md](docs/DECKY_PLATFORM_NOTES.md).

@@ -76,11 +76,11 @@ export default definePlugin(() => {
       player.setRate(s.playbackRate ?? 1, false);
       return initMusicKitFromSettings(s);
     })
-    .catch((e) => console.warn("[sidetrack] settings load failed", e));
+    .catch((e) => console.warn("[sidetracks] settings load failed", e));
 
   return {
-    name: "Sidetrack",
-    titleView: <div className={staticClasses.Title}>Sidetrack</div>,
+    name: "SideTracks",
+    titleView: <div className={staticClasses.Title}>SideTracks</div>,
     content: <Content />,
     icon: <FaHeadphones />,
     onDismount() {

@@ -223,22 +223,27 @@ class PluginTests(FreshSettingsDir):
 
 
 class RenameMigrationTests(unittest.TestCase):
-    def test_settings_from_the_old_plugin_folder_are_imported(self):
+    def _import_from(self, folder, url):
         root = tempfile.mkdtemp()
-        old = os.path.join(root, main.OLD_PLUGIN_FOLDER)
+        old = os.path.join(root, folder)
         os.makedirs(old)
         with open(os.path.join(old, "settings.json"), "w", encoding="utf-8") as f:
-            json.dump({"musicUserToken": "kept", "signinPageUrl": main.OLD_SIGNIN_PAGE_URL,
+            json.dump({"musicUserToken": "kept", "signinPageUrl": url,
                        "subscriptions": [{"feedUrl": "https://x/f"}]}, f)
-        decky.DECKY_PLUGIN_SETTINGS_DIR = os.path.join(root, "decky-sidetrack")
+        decky.DECKY_PLUGIN_SETTINGS_DIR = os.path.join(root, "decky-sidetracks")
         p = main.Plugin()
         s = asyncio.run(p.get_settings())
         self.assertEqual(s["musicUserToken"], "kept")
         self.assertEqual(len(s["subscriptions"]), 1)
         self.assertEqual(s["signinPageUrl"], main.DEFAULT_SETTINGS["signinPageUrl"])
-        self.assertIn("decky-sidetrack", s["signinPageUrl"])
+        self.assertIn("decky-sidetracks", s["signinPageUrl"])
         asyncio.run(p.save_progress("g", 60))  # first save writes the new folder
-        self.assertTrue(os.path.exists(os.path.join(root, "decky-sidetrack", "settings.json")))
+        self.assertTrue(os.path.exists(os.path.join(root, "decky-sidetracks", "settings.json")))
+
+    def test_settings_from_every_old_plugin_folder_are_imported(self):
+        for folder, url in zip(main.OLD_PLUGIN_FOLDERS, main.OLD_SIGNIN_PAGE_URLS):
+            with self.subTest(folder=folder):
+                self._import_from(folder, url)
 
 
 class EarlyCallTests(FreshSettingsDir):

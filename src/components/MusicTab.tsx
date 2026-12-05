@@ -139,7 +139,7 @@ export function MusicTab({ onOpenSettings }: { onOpenSettings: () => void }) {
         setRows(previewRows(songs));
       })
       .catch((e) => {
-        console.error("[sidetrack] top songs failed", e);
+        console.error("[sidetracks] top songs failed", e);
         setRows([]);
         toaster.toast({ title: "Music", body: `Couldn't load Top Songs: ${e}` });
       })

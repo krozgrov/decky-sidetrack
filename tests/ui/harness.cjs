@@ -35,7 +35,7 @@ function makeWav(seconds = 15, rate = 8000) {
   return buf;
 }
 const WAV = makeWav();
-const SIGNIN_PAGE = "https://krozgrov.github.io/decky-sidetrack/signin/";
+const SIGNIN_PAGE = "https://krozgrov.github.io/decky-sidetracks/signin/";
 // A made-up token in the JWT shape, built in pieces so secret scanners don't flag it.
 const FAKE_DEV_TOKEN = ["eyJhbGciOiJFUzI1NiJ9", "eyJpc3MiOiJURVNUIn0", "fake-signature"].join(".");
 // Stands in for Apple's MusicKit JS on the phone: configure() then authorize() returns a token.
@@ -176,7 +176,7 @@ async function startPlugin(browser, { dead = false, blockDirectMedia = false, se
 
   await page.goto("http://harness.local/");
   await page.evaluate(() => window.__mount("/dist/index.js"));
-  await page.getByText("Sidetrack").first().waitFor();
+  await page.getByText("SideTracks").first().waitFor();
   return { page, backend, problems, hits };
 }
 

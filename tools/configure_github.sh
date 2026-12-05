@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Applies Sidetrack's GitHub repository settings: the shared baseline from
+# Applies SideTracks's GitHub repository settings: the shared baseline from
 # github_baseline.sh (merge rules, security features, Actions permissions), then
 # Pages, the "release" environment and the main-branch ruleset with required checks.
 #
@@ -8,7 +8,7 @@
 #     bash tools/configure_github.sh
 # Safe to run again: every step sets the same values.
 set -euo pipefail
-REPO="${REPO:-krozgrov/decky-sidetrack}"
+REPO="${REPO:-krozgrov/decky-sidetracks}"
 api() { gh api -H "Accept: application/vnd.github+json" "$@" >/dev/null; }
 step() { printf '• %s\n' "$*"; }
 
