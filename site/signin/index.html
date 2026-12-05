@@ -7,7 +7,7 @@
        "Unauthorized". strict-origin sends only the origin, never the path; the fragment with the
        code and tokens is never sent, and nothing is sent to the Deck's http:// address. -->
   <meta name="referrer" content="strict-origin">
-  <title>Sidetrack · Sign in with Apple Music</title>
+  <title>SideTracks · Sign in with Apple Music</title>
   <style>
     :root { color-scheme: dark; }
     body { font-family: system-ui, -apple-system, sans-serif; background: #111; color: #eee; margin: 0;
@@ -24,12 +24,12 @@
 </head>
 <body>
 <main>
-  <h1>Sidetrack</h1>
+  <h1>SideTracks</h1>
   <p id="msg">Sign in with your Apple Account to see your Apple Music library on your Steam Deck.</p>
   <button id="go" disabled>Sign in with Apple Music</button>
   <small>Your Apple password goes only to Apple. This page sends the resulting sign-in
     token straight to your Deck over your home network.</small>
-<p style="opacity:.5;font-size:.8rem;margin-top:2rem">Sidetrack is not affiliated with or endorsed by Apple.</p></main>
+<p style="opacity:.5;font-size:.8rem;margin-top:2rem">SideTracks is not affiliated with or endorsed by Apple.</p></main>
 <script>
 (() => {
   // Everything arrives in the URL fragment, which browsers never send to this web server.
@@ -65,7 +65,7 @@
   let music;
   document.addEventListener("musickitloaded", async () => {
     try {
-      music = await MusicKit.configure({ developerToken, app: { name: "Sidetrack", build: "1.0" } });
+      music = await MusicKit.configure({ developerToken, app: { name: "SideTracks", build: "1.0" } });
       go.disabled = false;
     } catch (e) {
       fail(`Apple rejected the developer token: ${e && e.message ? e.message : e}`);

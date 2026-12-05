@@ -84,7 +84,7 @@ class Player {
       if (t?.url && !this.proxied) {
         this.proxied = true;
         const at = a.currentTime || t.startAt || 0;
-        console.warn("[sidetrack] direct playback failed, retrying via Decky proxy", a.error);
+        console.warn("[sidetracks] direct playback failed, retrying via Decky proxy", a.error);
         this.load(getExternalResourceURL(t.url), at);
         return;
       }
