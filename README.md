@@ -67,6 +67,7 @@ feed.
 ```
 Quick Access Menu (React, @decky/ui)
  ├─ Podcasts tab ──► Python backend ──► iTunes Search / Lookup API, Apple top charts, RSS feeds
+ │                  (feed XML parsed in the UI)
  ├─ Music tab ─────► Python backend ──► iTunes Search (previews)
  │                └► MusicKit JS v3 (full catalog, needs tokens)
  └─ Player (module-level HTMLAudioElement / MusicKit, survives menu close)
@@ -75,12 +76,13 @@ Quick Access Menu (React, @decky/ui)
 
 | Path | What it does |
 |---|---|
-| `main.py` | Backend: Apple podcast and song search, RSS parsing, settings and resume storage |
+| `main.py` | Backend: Apple podcast and song search, feed fetching, settings and resume storage |
+| `src/lib/feed.ts` | Parses podcast RSS feeds with the browser's XML parser |
 | `src/lib/player.ts` | Playback engine shared by podcasts, previews and MusicKit |
 | `src/lib/musickit.ts` | Loads and wraps MusicKit JS |
 | `src/components/*` | Quick Access Menu UI |
 | `tools/generate_developer_token.py` | Makes a MusicKit developer token from your `.p8` key |
-| `tests/` | Backend unit tests (`python3 -m unittest discover tests`) |
+| `tests/` | Backend unit tests (`pip install -r requirements-dev.txt && python3 -m unittest discover tests`) |
 
 Settings are stored in `~/homebrew/settings/decky-apple-music/settings.json`. Your developer and user
 tokens are stored there in plain text, so treat that file like a password.

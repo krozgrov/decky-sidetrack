@@ -2,7 +2,7 @@ import { ButtonItem, PanelSection, PanelSectionRow, Spinner, TextField } from "@
 import { toaster } from "@decky/api";
 import { useEffect, useState } from "react";
 import { FaCheck, FaPlus } from "react-icons/fa";
-import { Episode, Feed, getEpisodes, getSubscriptions, Podcast, searchPodcasts, subscribe, topPodcasts, unsubscribe } from "../lib/backend";
+import { Episode, Feed, getSubscriptions, loadFeed, Podcast, searchPodcasts, subscribe, topPodcasts, unsubscribe } from "../lib/backend";
 import { formatTime, player } from "../lib/player";
 import { ListRow } from "./ListRow";
 
@@ -30,7 +30,7 @@ function EpisodeList({ podcast, onBack }: { podcast: Podcast; onBack: () => void
   const [subscribed, setSubscribed] = useState(false);
 
   useEffect(() => {
-    getEpisodes(podcast.feedUrl, 60).then(setFeed).catch((e) => setError(String(e)));
+    loadFeed(podcast.feedUrl, 60).then(setFeed).catch((e) => setError(String(e)));
     getSubscriptions().then((subs) => setSubscribed(subs.some((s) => s.feedUrl === podcast.feedUrl)));
   }, [podcast.feedUrl]);
 
