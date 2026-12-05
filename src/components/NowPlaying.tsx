@@ -1,0 +1,80 @@
+import { DialogButton, Focusable, PanelSection, PanelSectionRow, SliderField } from "@decky/ui";
+import { FaBackward, FaForward, FaPause, FaPlay, FaStop } from "react-icons/fa";
+import { usePlayer } from "../lib/hooks";
+import { formatTime, player } from "../lib/player";
+import { Artwork, TwoLine } from "./Artwork";
+
+const btn = { minWidth: 0, flex: 1, padding: "8px 0", display: "flex", justifyContent: "center" };
+
+export function NowPlaying() {
+  const s = usePlayer();
+  if (!s.track) return null;
+  const t = s.track;
+  const isPodcast = t.source === "podcast";
+  const label =
+    t.source === "preview" ? "Apple Music · 30s preview" : t.source === "applemusic" ? "Apple Music" : "Podcast";
+
+  return (
+    <PanelSection title="Now Playing">
+      <PanelSectionRow>
+        <div style={{ display: "flex", gap: 10, alignItems: "center", padding: "4px 0" }}>
+          <Artwork src={t.artwork} size={56} />
+          <TwoLine title={t.title} subtitle={`${t.subtitle} · ${label}`} />
+        </div>
+      </PanelSectionRow>
+      {s.error ? (
+        <PanelSectionRow>
+          <div style={{ color: "#ff6b6b", fontSize: 12 }}>{s.error}</div>
+        </PanelSectionRow>
+      ) : null}
+      <PanelSectionRow>
+        <SliderField
+          label={`${formatTime(s.position)} / ${formatTime(s.duration)}${s.buffering ? " · buffering…" : ""}`}
+          value={Math.floor(s.position)}
+          min={0}
+          max={Math.max(1, Math.floor(s.duration))}
+          step={isPodcast ? 15 : 5}
+          onChange={(v) => player.seek(v)}
+        />
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <Focusable style={{ display: "flex", gap: 6 }} flow-children="horizontal">
+          <DialogButton style={btn} onClick={() => player.previous()}>
+            <FaBackward />
+          </DialogButton>
+          <DialogButton style={btn} onClick={() => player.toggle()}>
+            {s.playing ? <FaPause /> : <FaPlay />}
+          </DialogButton>
+          <DialogButton style={btn} onClick={() => player.next()}>
+            <FaForward />
+          </DialogButton>
+          <DialogButton style={btn} onClick={() => player.stop()}>
+            <FaStop />
+          </DialogButton>
+        </Focusable>
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <SliderField
+          label="Volume"
+          value={Math.round(s.volume * 100)}
+          min={0}
+          max={100}
+          step={5}
+          onChange={(v) => player.setVolume(v / 100)}
+        />
+      </PanelSectionRow>
+      {isPodcast ? (
+        <PanelSectionRow>
+          <SliderField
+            label={`Speed ${s.rate.toFixed(2)}×`}
+            value={s.rate * 100}
+            min={50}
+            max={300}
+            step={25}
+            onChange={(v) => player.setRate(v / 100)}
+          />
+        </PanelSectionRow>
+      ) : null}
+    </PanelSection>
+  );
+}

@@ -1,0 +1,36 @@
+{
+  "name": "decky-apple-music",
+  "version": "0.1.0",
+  "description": "Stream Apple Music and Apple Podcasts from the Steam Quick Access Menu while you play.",
+  "type": "module",
+  "scripts": {
+    "build": "rollup -c",
+    "watch": "rollup -c -w",
+    "typecheck": "tsc --noEmit"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/krozgrov/decky-apple-music.git"
+  },
+  "keywords": ["decky", "plugin", "steam-deck", "apple-music", "apple-podcasts"],
+  "author": "krozgrov",
+  "license": "BSD-3-Clause",
+  "devDependencies": {
+    "@decky/rollup": "^1.0.1",
+    "@decky/ui": "^4.7.2",
+    "@types/react": "18.3.3",
+    "@types/react-dom": "18.3.0",
+    "rollup": "^4.22.5",
+    "typescript": "^5.6.2"
+  },
+  "dependencies": {
+    "@decky/api": "^1.1.2",
+    "react-icons": "^5.3.0",
+    "tslib": "^2.7.0"
+  },
+  "pnpm": {
+    "peerDependencyRules": {
+      "ignoreMissing": ["react", "react-dom"]
+    }
+  }
+}

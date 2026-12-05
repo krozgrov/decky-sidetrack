@@ -1,0 +1,250 @@
+/**
+ * Global playback engine. It lives at module scope inside Steam's shared JS
+ * context, so audio keeps playing after the Quick Access Menu is closed and
+ * while a game runs.
+ */
+import { saveProgress, setSetting } from "./backend";
+import * as mk from "./musickit";
+
+export type Source = "podcast" | "preview" | "applemusic";
+
+export interface Track {
+  id: string;
+  source: Source;
+  title: string;
+  subtitle: string;
+  artwork: string;
+  url?: string;
+  duration?: number;
+  startAt?: number;
+}
+
+export interface PlayerState {
+  track: Track | null;
+  playing: boolean;
+  buffering: boolean;
+  position: number;
+  duration: number;
+  volume: number;
+  rate: number;
+  error: string | null;
+}
+
+type Listener = (s: PlayerState) => void;
+
+class Player {
+  private audio: HTMLAudioElement;
+  private listeners = new Set<Listener>();
+  private lastSaved = 0;
+  private mkBound = false;
+  state: PlayerState = {
+    track: null,
+    playing: false,
+    buffering: false,
+    position: 0,
+    duration: 0,
+    volume: 0.8,
+    rate: 1,
+    error: null,
+  };
+
+  constructor() {
+    this.audio = new Audio();
+    this.audio.preload = "auto";
+    const a = this.audio;
+    a.addEventListener("play", () => this.set({ playing: true, error: null }));
+    a.addEventListener("pause", () => {
+      this.set({ playing: false });
+      this.persist(true);
+    });
+    a.addEventListener("waiting", () => this.set({ buffering: true }));
+    a.addEventListener("playing", () => this.set({ buffering: false }));
+    a.addEventListener("loadedmetadata", () => this.set({ duration: a.duration || 0 }));
+    a.addEventListener("timeupdate", () => {
+      this.set({ position: a.currentTime });
+      this.persist(false);
+    });
+    a.addEventListener("ended", () => {
+      this.set({ playing: false });
+      const t = this.state.track;
+      if (t?.source === "podcast") saveProgress(t.id, 0);
+    });
+    a.addEventListener("error", () =>
+      this.set({ playing: false, buffering: false, error: "Could not play this audio stream" }),
+    );
+  }
+
+  subscribe(fn: Listener): () => void {
+    this.listeners.add(fn);
+    fn(this.state);
+    return () => this.listeners.delete(fn);
+  }
+
+  private set(patch: Partial<PlayerState>) {
+    this.state = { ...this.state, ...patch };
+    this.listeners.forEach((l) => l(this.state));
+  }
+
+  private persist(force: boolean) {
+    const t = this.state.track;
+    if (t?.source !== "podcast") return;
+    const now = Date.now();
+    if (!force && now - this.lastSaved < 15000) return;
+    this.lastSaved = now;
+    saveProgress(t.id, this.audio.currentTime).catch(() => undefined);
+  }
+
+  private bindMusicKit() {
+    const music = mk.get();
+    if (!music || this.mkBound) return;
+    this.mkBound = true;
+    const MK = window.MusicKit;
+    music.addEventListener("playbackStateDidChange", () => {
+      if (this.state.track?.source !== "applemusic") return;
+      const s = music.playbackState;
+      this.set({
+        playing: s === MK.PlaybackStates.playing,
+        buffering: s === MK.PlaybackStates.loading || s === MK.PlaybackStates.waiting,
+      });
+    });
+    music.addEventListener("playbackTimeDidChange", () => {
+      if (this.state.track?.source !== "applemusic") return;
+      this.set({ position: music.currentPlaybackTime, duration: music.currentPlaybackDuration });
+    });
+    music.addEventListener("nowPlayingItemDidChange", () => {
+      const item = music.nowPlayingItem;
+      if (!item || this.state.track?.source !== "applemusic") return;
+      this.set({
+        track: {
+          ...this.state.track,
+          id: item.id,
+          title: item.title,
+          subtitle: item.artistName ?? "",
+          artwork: item.artworkURL ?? this.state.track.artwork,
+        },
+      });
+    });
+    music.addEventListener("mediaPlaybackError", (e: { message?: string }) =>
+      this.set({ error: e?.message ?? "Apple Music playback failed (DRM may be unsupported)" }),
+    );
+  }
+
+  /** Play an HTTP audio stream (podcast episode or 30s preview). */
+  async play(track: Track) {
+    if (this.state.track?.source === "applemusic") mk.get()?.stop();
+    this.persist(true);
+    this.set({ track, position: track.startAt ?? 0, duration: track.duration ?? 0, error: null, buffering: true });
+    this.audio.src = track.url ?? "";
+    this.audio.volume = this.state.volume;
+    this.audio.playbackRate = track.source === "podcast" ? this.state.rate : 1;
+    if (track.startAt) {
+      this.audio.addEventListener(
+        "loadedmetadata",
+        () => {
+          this.audio.currentTime = track.startAt ?? 0;
+        },
+        { once: true },
+      );
+    }
+    try {
+      await this.audio.play();
+    } catch (e) {
+      this.set({ playing: false, buffering: false, error: String(e) });
+    }
+  }
+
+  /** Hand playback over to MusicKit (full Apple Music tracks). */
+  async playAppleMusic(item: mk.CatalogItem) {
+    this.audio.pause();
+    this.bindMusicKit();
+    this.set({
+      track: { id: item.id, source: "applemusic", title: item.title, subtitle: item.subtitle, artwork: item.artwork },
+      position: 0,
+      duration: 0,
+      error: null,
+      buffering: true,
+    });
+    const music = mk.get();
+    if (music) music.volume = this.state.volume;
+    try {
+      await mk.playItem(item);
+    } catch (e) {
+      this.set({ buffering: false, playing: false, error: String(e) });
+    }
+  }
+
+  private get isMK() {
+    return this.state.track?.source === "applemusic";
+  }
+
+  toggle() {
+    if (!this.state.track) return;
+    if (this.isMK) {
+      const m = mk.get();
+      this.state.playing ? m?.pause() : m?.play();
+    } else {
+      this.audio.paused ? this.audio.play() : this.audio.pause();
+    }
+  }
+
+  seek(seconds: number) {
+    const s = Math.max(0, Math.min(seconds, this.state.duration || seconds));
+    if (this.isMK) mk.get()?.seekToTime(s);
+    else this.audio.currentTime = s;
+    this.set({ position: s });
+  }
+
+  skip(delta: number) {
+    this.seek(this.state.position + delta);
+  }
+
+  next() {
+    if (this.isMK) mk.get()?.skipToNextItem();
+    else this.skip(30);
+  }
+
+  previous() {
+    if (this.isMK) mk.get()?.skipToPreviousItem();
+    else this.skip(-15);
+  }
+
+  private saveTimers: Record<string, ReturnType<typeof setTimeout>> = {};
+  private persistSetting(key: "volume" | "playbackRate", value: number) {
+    clearTimeout(this.saveTimers[key]);
+    this.saveTimers[key] = setTimeout(() => setSetting(key, value).catch(() => undefined), 1000);
+  }
+
+  setVolume(v: number, save = true) {
+    if (save) this.persistSetting("volume", v);
+    this.audio.volume = v;
+    const m = mk.get();
+    if (m) m.volume = v;
+    this.set({ volume: v });
+  }
+
+  setRate(r: number, save = true) {
+    if (save) this.persistSetting("playbackRate", r);
+    if (this.state.track?.source === "podcast") this.audio.playbackRate = r;
+    this.set({ rate: r });
+  }
+
+  stop() {
+    this.persist(true);
+    this.audio.pause();
+    this.audio.removeAttribute("src");
+    this.audio.load();
+    if (this.isMK) mk.get()?.stop();
+    this.set({ track: null, playing: false, position: 0, duration: 0, buffering: false });
+  }
+}
+
+export const player = new Player();
+
+export function formatTime(sec: number): string {
+  if (!isFinite(sec) || sec < 0) sec = 0;
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = Math.floor(sec % 60);
+  const mm = h ? String(m).padStart(2, "0") : String(m);
+  return `${h ? h + ":" : ""}${mm}:${String(s).padStart(2, "0")}`;
+}

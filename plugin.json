@@ -1,0 +1,10 @@
+{
+  "name": "Apple Music & Podcasts",
+  "author": "krozgrov",
+  "flags": [],
+  "api_version": 1,
+  "publish": {
+    "tags": ["music", "podcasts", "audio", "apple"],
+    "description": "Listen to Apple Podcasts and Apple Music from the Quick Access Menu while you game."
+  }
+}

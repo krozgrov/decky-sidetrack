@@ -1,0 +1,124 @@
+/**
+ * Thin wrapper around Apple's MusicKit JS v3.
+ *
+ * Full-length Apple Music playback needs:
+ *   1. a developer token (JWT signed with an Apple Developer MusicKit key), and
+ *   2. a Music User Token from a signed-in Apple Music subscriber.
+ * Full tracks are DRM protected (Widevine in Chromium). Whether the Steam
+ * client's embedded Chromium can decrypt them depends on the Steam build, so
+ * this path is EXPERIMENTAL. 30-second previews never need any of this.
+ */
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+declare global {
+  interface Window {
+    MusicKit?: any;
+  }
+}
+
+const SCRIPT_URL = "https://js-cdn.music.apple.com/musickit/v3/musickit.js";
+let loading: Promise<any> | null = null;
+let instance: any = null;
+
+function loadScript(): Promise<any> {
+  if (window.MusicKit) return Promise.resolve(window.MusicKit);
+  if (loading) return loading;
+  loading = new Promise((resolve, reject) => {
+    const el = document.createElement("script");
+    el.src = SCRIPT_URL;
+    el.async = true;
+    el.dataset.webComponents = "false";
+    const timer = setTimeout(() => reject(new Error("Timed out loading MusicKit JS")), 20000);
+    document.addEventListener(
+      "musickitloaded",
+      () => {
+        clearTimeout(timer);
+        resolve(window.MusicKit);
+      },
+      { once: true },
+    );
+    el.onerror = () => {
+      clearTimeout(timer);
+      loading = null;
+      reject(new Error("Could not load MusicKit JS (network or CSP blocked)"));
+    };
+    document.head.appendChild(el);
+  });
+  return loading;
+}
+
+export async function configure(developerToken: string, musicUserToken?: string): Promise<any> {
+  const MK = await loadScript();
+  instance = await MK.configure({
+    developerToken,
+    app: { name: "Decky Apple Music", build: "0.1.0" },
+  });
+  if (musicUserToken) {
+    // Lets users paste a token obtained on another device when the
+    // in-client authorization popup cannot be shown.
+    try {
+      instance.musicUserToken = musicUserToken;
+    } catch {
+      /* read-only in some builds; authorize() is then required */
+    }
+  }
+  return instance;
+}
+
+export const get = (): any => instance;
+export const isConfigured = () => !!instance;
+export const isAuthorized = () => !!instance?.isAuthorized;
+
+export async function authorize(): Promise<string> {
+  if (!instance) throw new Error("MusicKit is not configured");
+  return instance.authorize();
+}
+
+export async function unauthorize(): Promise<void> {
+  await instance?.unauthorize();
+}
+
+export type CatalogKind = "songs" | "albums" | "playlists" | "stations";
+
+export interface CatalogItem {
+  id: string;
+  kind: CatalogKind;
+  title: string;
+  subtitle: string;
+  artwork: string;
+}
+
+function artworkUrl(art: any, size = 300): string {
+  return art?.url ? art.url.replace("{w}", String(size)).replace("{h}", String(size)) : "";
+}
+
+export async function search(term: string, limit = 10): Promise<CatalogItem[]> {
+  if (!instance) throw new Error("MusicKit is not configured");
+  const storefront = instance.storefrontId || "us";
+  const res = await instance.api.music(`/v1/catalog/${storefront}/search`, {
+    term,
+    types: "songs,albums,playlists,stations",
+    limit,
+  });
+  const results = res?.data?.results ?? {};
+  const out: CatalogItem[] = [];
+  for (const kind of ["songs", "albums", "playlists", "stations"] as CatalogKind[]) {
+    for (const item of results[kind]?.data ?? []) {
+      const a = item.attributes ?? {};
+      out.push({
+        id: item.id,
+        kind,
+        title: a.name ?? "",
+        subtitle: a.artistName ?? a.curatorName ?? a.editorialNotes?.short ?? "",
+        artwork: artworkUrl(a.artwork),
+      });
+    }
+  }
+  return out;
+}
+
+export async function playItem(item: CatalogItem): Promise<void> {
+  if (!instance) throw new Error("MusicKit is not configured");
+  const key = item.kind.slice(0, -1); // songs -> song
+  await instance.setQueue({ [key]: item.id, startPlaying: true });
+}

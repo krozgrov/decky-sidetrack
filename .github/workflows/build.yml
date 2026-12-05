@@ -1,0 +1,46 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm build
+      - run: python -m unittest discover tests
+
+      - name: Package plugin zip
+        run: |
+          NAME=decky-apple-music
+          mkdir -p out/$NAME
+          cp -r dist main.py plugin.json package.json LICENSE README.md out/$NAME/
+          cd out && zip -r $NAME.zip $NAME
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: decky-apple-music
+          path: out/decky-apple-music.zip
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: out/decky-apple-music.zip
