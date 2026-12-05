@@ -63,10 +63,19 @@ def _ssl_context() -> ssl.SSLContext:
 _SSL = _ssl_context()
 
 
+MAX_RESPONSE_BYTES = 20 * 1024 * 1024  # large podcast feeds are a few MB
+
+
 def _http_get(url: str, timeout: float = 15.0) -> bytes:
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=timeout, context=_SSL) as resp:
-        return resp.read()
+    # Feed URLs come from the frontend, so only allow web URLs (no file:// etc.).
+    if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
+        raise ValueError(f"Unsupported URL scheme: {url!r}")
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})  # noqa: S310 - scheme checked above
+    with urllib.request.urlopen(req, timeout=timeout, context=_SSL) as resp:  # noqa: S310
+        data = resp.read(MAX_RESPONSE_BYTES + 1)
+    if len(data) > MAX_RESPONSE_BYTES:
+        raise ValueError("Response too large")
+    return data
 
 
 async def _get(url: str) -> bytes:
@@ -116,7 +125,12 @@ def _alltext(parent: ET.Element, path: str) -> str | None:
 
 
 def parse_feed(xml_bytes: bytes, limit: int = 50) -> dict[str, Any]:
-    root = ET.fromstring(xml_bytes)
+    # Feeds are untrusted. defusedxml isn't available in Decky's bundled Python,
+    # so refuse DTDs outright: that blocks entity-expansion ("billion laughs")
+    # and external-entity attacks. Real podcast feeds never need a DOCTYPE.
+    if b"<!DOCTYPE" in xml_bytes[:4096].upper() or b"<!ENTITY" in xml_bytes.upper():
+        raise ValueError("Feed contains a DTD, refusing to parse")
+    root = ET.fromstring(xml_bytes)  # noqa: S314 - DTDs rejected above
     channel = root.find("channel")
     if channel is None:
         raise ValueError("Not an RSS podcast feed")

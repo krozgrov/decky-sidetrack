@@ -1,0 +1,9 @@
+target-version = "py311"
+line-length = 120
+# F = pyflakes, S = bandit security checks
+lint.select = ["F", "S"]
+src = ["."]
+exclude = ["node_modules", "dist"]
+
+[lint.per-file-ignores]
+"tests/*" = ["S101"]
