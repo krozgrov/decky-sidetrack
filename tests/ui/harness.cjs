@@ -206,10 +206,10 @@ const scenarios = {
     await tab(ctx.page, "Settings");
     await ctx.page.getByLabel("Store country").waitFor();
     if (!(await ctx.page.getByRole("button", { name: "Sign in with your phone" }).isDisabled())) {
-      throw new Error("phone sign-in should stay disabled without a developer token");
+      throw new Error("phone sign-in should stay disabled in a build without a developer token");
     }
-    await ctx.page.getByText("Paste a developer token above to enable.").waitFor();
-    await ctx.page.getByText(/Not needed for 30-second previews or podcasts/).waitFor();
+    await ctx.page.getByText("Apple Music sign-in isn't available in this build.").waitFor();
+    if (await ctx.page.getByText(/developer token/i).count()) throw new Error("Settings mentions developer tokens");
     await ctx.page.getByRole("button", { name: "Run diagnostics" }).click();
     await ctx.page.getByText("Backend: ok").waitFor();
     await ctx.page.getByText("Apple servers (via Decky): reachable").waitFor();
@@ -325,9 +325,9 @@ const scenarios = {
   },
 
   async "phone sign-in: QR code, phone signs in with Apple, Deck receives the token"(browser) {
-    const ctx = await startPlugin(browser);
+    // Stands in for the token release builds have built in.
+    const ctx = await startPlugin(browser, { settings: { musicDeveloperToken: FAKE_DEV_TOKEN } });
     await tab(ctx.page, "Settings");
-    await ctx.page.getByLabel("Developer token (JWT)").fill(FAKE_DEV_TOKEN);
     await ctx.page.getByRole("button", { name: "Sign in with your phone" }).click();
     const qr = ctx.page.locator("svg[data-signin-url]");
     await qr.waitFor();
@@ -371,16 +371,15 @@ const scenarios = {
     await ctx.page.getByText("Signed in ✅").waitFor();
     await ctx.page.getByTestId("signin-status").filter({ hasText: "Signed in to Apple Music" }).waitFor();
     if (ctx.backend.settingsFile().musicUserToken !== "fake-music-user-token") throw new Error("token not saved");
-    if (ctx.backend.settingsFile().musicDeveloperToken !== FAKE_DEV_TOKEN) throw new Error("dev token not saved");
     // MusicKit itself can't load in the harness (no Apple CDN); that warning is expected.
     ctx.problems = ctx.problems.filter((p) => !/MusicKit|musickit|net::ERR_FAILED/.test(p));
     return ctx;
   },
 
   async "phone sign-in: a forged code is refused and the Deck stays signed out"(browser) {
-    const ctx = await startPlugin(browser);
+    // Stands in for the token release builds have built in.
+    const ctx = await startPlugin(browser, { settings: { musicDeveloperToken: FAKE_DEV_TOKEN } });
     await tab(ctx.page, "Settings");
-    await ctx.page.getByLabel("Developer token (JWT)").fill(FAKE_DEV_TOKEN);
     await ctx.page.getByRole("button", { name: "Sign in with your phone" }).click();
     const url = new URL(await ctx.page.locator("svg[data-signin-url]").getAttribute("data-signin-url"));
     const deck = new URLSearchParams(url.hash.slice(1)).get("deck");

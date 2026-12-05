@@ -1,0 +1,29 @@
+name: Apple Music token check
+
+# Each release carries an Apple Music developer token that is valid for 180 days.
+# This fails (and GitHub emails you) when the latest release is old enough that its
+# token expires within about a month. Publishing a new release fixes it.
+
+on:
+  schedule:
+    - cron: "17 14 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the age of the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          published=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .published_at)
+          age_days=$(( ( $(date +%s) - $(date -d "$published" +%s) ) / 86400 ))
+          echo "Latest release is $age_days days old (token lasts 180 days)."
+          if [ "$age_days" -ge 150 ]; then
+            echo "::error::The latest release's Apple Music token expires within $((180 - age_days)) days. Bump the version and merge to publish a new release."
+            exit 1
+          fi
