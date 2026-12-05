@@ -1,0 +1,4 @@
+{"resultCount":3,"results":[
+{"wrapperType":"track","kind":"song","trackId":701,"trackName":"Chart Song One","artistName":"Chart Artist","collectionName":"Chart Album","artworkUrl100":"https://is1-ssl.mzstatic.com/test/100x100bb.jpg","previewUrl":"https://audio-ssl.itunes.apple.com/test/preview-701.m4a","trackTimeMillis":200000},
+{"wrapperType":"track","kind":"song","trackId":702,"trackName":"Chart Song Two","artistName":"Chart Artist","collectionName":"Chart Album","artworkUrl100":"https://is1-ssl.mzstatic.com/test/100x100bb.jpg","previewUrl":"https://audio-ssl.itunes.apple.com/test/preview-702.m4a","trackTimeMillis":190000},
+{"wrapperType":"collection","collectionId":9,"collectionName":"Not a track"}]}

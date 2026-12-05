@@ -10,6 +10,8 @@ const ITUNES_SEARCH = "https://itunes.apple.com/search";
 const ITUNES_LOOKUP = "https://itunes.apple.com/lookup";
 const TOP_CHART = (country: string, limit: number) =>
   `https://rss.applemarketingtools.com/api/v2/${country}/podcasts/top/${limit}/podcasts.json`;
+const TOP_SONGS = (country: string, limit: number) =>
+  `https://rss.applemarketingtools.com/api/v2/${country}/music/most-played/${limit}/songs.json`;
 
 let country = "us";
 export const setCountry = (c: string) => {
@@ -66,11 +68,8 @@ export async function fetchFeed(feedUrl: string): Promise<string> {
   return text;
 }
 
-export async function searchSongs(term: string, limit = 25): Promise<Song[]> {
-  if (!term.trim()) return [];
-  const q = new URLSearchParams({ media: "music", entity: "song", term, limit: String(limit), country });
-  const data = await getJson<{ results?: any[] }>(`${ITUNES_SEARCH}?${q}`);
-  return (data.results ?? []).map((r) => ({
+function toSong(r: any): Song {
+  return {
     id: String(r.trackId),
     title: r.trackName || "",
     artist: r.artistName || "",
@@ -78,7 +77,25 @@ export async function searchSongs(term: string, limit = 25): Promise<Song[]> {
     artwork: (r.artworkUrl100 || "").replace("100x100", "300x300"),
     previewUrl: r.previewUrl || "",
     duration: Math.floor((r.trackTimeMillis || 0) / 1000),
-  }));
+  };
+}
+
+export async function searchSongs(term: string, limit = 25): Promise<Song[]> {
+  if (!term.trim()) return [];
+  const q = new URLSearchParams({ media: "music", entity: "song", term, limit: String(limit), country });
+  const data = await getJson<{ results?: any[] }>(`${ITUNES_SEARCH}?${q}`);
+  return (data.results ?? []).map(toSong);
+}
+
+/** Apple Music's most-played songs, with 30-second preview URLs. No account needed. */
+export async function topSongs(limit = 20): Promise<Song[]> {
+  const chart = await getJson<{ feed?: { results?: { id: string }[] } }>(TOP_SONGS(country, limit));
+  const ids = (chart.feed?.results ?? []).map((r) => r.id);
+  if (!ids.length) return [];
+  const q = new URLSearchParams({ id: ids.join(","), country });
+  const data = await getJson<{ results?: any[] }>(`${ITUNES_LOOKUP}?${q}`);
+  const byId = new Map((data.results ?? []).filter((r) => r.wrapperType === "track").map((r) => [String(r.trackId), r]));
+  return ids.map((id) => byId.get(id)).filter((r) => r?.previewUrl).map(toSong);
 }
 
 /** Used by Diagnostics. */
