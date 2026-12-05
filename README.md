@@ -44,10 +44,8 @@ To see your own library, open **Settings** in Sidetrack and choose **Sign in wit
 The QR code only works for 5 minutes, and only once. Your sign-in goes straight from your phone to
 your Deck over your home network.
 
-> **Heads-up:** signing in needs an Apple developer token in Settings. While Sidetrack is in early
-> testing, that token comes from the person who set it up for you (see
-> [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)). Full-length songs are experimental: if they don't
-> play on your device, Sidetrack plays 30-second previews instead.
+Full-length songs need an Apple Music subscription. If a song can't play in full on your device,
+Sidetrack plays its 30-second preview instead.
 
 ## Troubleshooting
 

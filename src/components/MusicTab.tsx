@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { getSettings, searchSongs, Song, topSongs, withTimeout } from "../lib/backend";
 import * as lib from "../lib/library";
 import * as mk from "../lib/musickit";
+import { developerToken } from "../lib/token";
 import { player, Track } from "../lib/player";
 import { ListRow } from "./ListRow";
 
@@ -126,9 +127,8 @@ export function MusicTab({ onOpenSettings }: { onOpenSettings: () => void }) {
   useEffect(() => {
     withTimeout(getSettings())
       .then((s) => {
-        if (s.musicDeveloperToken?.trim() && s.musicUserToken?.trim()) {
-          setTokens({ developerToken: s.musicDeveloperToken.trim(), userToken: s.musicUserToken.trim() });
-        }
+        const dev = developerToken(s.musicDeveloperToken);
+        if (dev && s.musicUserToken?.trim()) setTokens({ developerToken: dev, userToken: s.musicUserToken.trim() });
       })
       .catch(() => undefined);
     if (cachedTop) return;
