@@ -1,4 +1,5 @@
 import { callable } from "@decky/api";
+import { parseFeed } from "./feed";
 
 export interface Podcast {
   collectionId: number;
@@ -53,12 +54,21 @@ export const setSetting = callable<[key: keyof Settings, value: unknown], boolea
 
 export const searchPodcasts = callable<[term: string, limit?: number], Podcast[]>("search_podcasts");
 export const topPodcasts = callable<[limit?: number], Podcast[]>("top_podcasts");
-export const getEpisodes = callable<[feedUrl: string, limit?: number], Feed>("get_episodes");
+export const fetchFeed = callable<[feedUrl: string], string>("fetch_feed");
+export const getProgress = callable<[guids: string[]], Record<string, number>>("get_progress");
 
 export const getSubscriptions = callable<[], Podcast[]>("get_subscriptions");
 export const subscribe = callable<[podcast: Podcast], Podcast[]>("subscribe");
 export const unsubscribe = callable<[feedUrl: string], Podcast[]>("unsubscribe");
 export const saveProgress = callable<[guid: string, seconds: number], boolean>("save_progress");
+
+/** Fetch a feed through the backend, parse it here, and attach resume positions. */
+export async function loadFeed(feedUrl: string, limit = 60): Promise<Feed> {
+  const feed = parseFeed(await fetchFeed(feedUrl), limit);
+  const progress = await getProgress(feed.episodes.map((e) => e.guid));
+  for (const ep of feed.episodes) ep.position = progress[ep.guid] ?? 0;
+  return feed;
+}
 
 export const searchSongs = callable<[term: string, limit?: number], Song[]>("search_songs");
 
@@ -70,6 +80,7 @@ export interface Diagnostics {
   caCerts: number;
   appleReachable: boolean;
   appleError?: string;
+  importErrors: Record<string, string>;
 }
 
 export const getDiagnostics = callable<[], Diagnostics>("get_diagnostics");

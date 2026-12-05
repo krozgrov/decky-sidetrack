@@ -34,6 +34,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm build
+      - run: pip install -r requirements-dev.txt
       - run: python -m unittest discover tests
 
       - name: Package plugin zip

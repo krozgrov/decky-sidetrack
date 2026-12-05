@@ -184,6 +184,11 @@ export function SettingsTab() {
               <div style={{ color: diag.appleReachable ? undefined : "#ff6b6b" }}>
                 Apple servers: {diag.appleReachable ? "reachable" : `unreachable (${diag.appleError})`}
               </div>
+              {Object.entries(diag.importErrors ?? {}).map(([mod, err]) => (
+                <div key={mod} style={{ color: "#ff6b6b" }}>
+                  Missing module {mod}: {err}
+                </div>
+              ))}
               <div style={{ opacity: 0.6 }}>Settings file: {diag.settingsPath}</div>
             </div>
           </PanelSectionRow>

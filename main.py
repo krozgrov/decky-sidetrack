@@ -2,35 +2,46 @@
 
 Responsibilities:
   * Apple Podcasts discovery (iTunes Search / Lookup API, Apple top charts)
-  * RSS feed fetching + parsing (episode audio is public, no DRM)
+  * Fetching podcast RSS feeds (parsed in the frontend with the browser's XML parser)
   * Persisting settings: subscriptions, resume positions, Apple Music tokens
 
 Audio playback itself happens in the Steam client's frontend (an HTMLAudioElement
 or MusicKit JS), which keeps playing while a game is running.
+
+IMPORTANT: Decky runs this file inside its own frozen (PyInstaller) Python, which
+only contains the standard-library modules Decky itself uses. Importing anything
+else (xml.etree, email.utils, urllib.request, ...) makes the backend fail to start.
+tests/test_backend.py checks every import against ALLOWED_IMPORTS.
 """
 
-import asyncio
 import json
 import os
-import re
 import ssl
 import urllib.parse
-import urllib.request
-import xml.etree.ElementTree as ET
-from email.utils import parsedate_to_datetime
 from typing import Any
 
 import decky  # provided by Decky Loader at runtime
+
+# Decky's own HTTP stack, always present in its bundle. Guarded so that a missing
+# module is reported in Diagnostics instead of stopping the backend from starting.
+IMPORT_ERRORS: dict[str, str] = {}
+try:
+    import aiohttp
+except Exception as e:  # pragma: no cover - depends on the host
+    aiohttp = None  # type: ignore[assignment]
+    IMPORT_ERRORS["aiohttp"] = f"{type(e).__name__}: {e}"
+try:
+    import certifi
+except Exception as e:  # pragma: no cover
+    certifi = None  # type: ignore[assignment]
+    IMPORT_ERRORS["certifi"] = f"{type(e).__name__}: {e}"
 
 USER_AGENT = "decky-apple-music/0.1 (+https://github.com/krozgrov/decky-apple-music)"
 ITUNES_SEARCH = "https://itunes.apple.com/search"
 ITUNES_LOOKUP = "https://itunes.apple.com/lookup"
 APPLE_TOP_CHART = "https://rss.applemarketingtools.com/api/v2/{country}/podcasts/top/{limit}/podcasts.json"
-
-NS = {
-    "itunes": "http://www.itunes.com/dtds/podcast-1.0.dtd",
-    "content": "http://purl.org/rss/1.0/modules/content/",
-}
+MAX_RESPONSE_BYTES = 20 * 1024 * 1024  # large podcast feeds are a few MB
+REQUEST_TIMEOUT = 20
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     "country": "us",
@@ -50,7 +61,12 @@ _CA_CANDIDATES = (
 
 
 def _ssl_context() -> ssl.SSLContext:
-    """Decky's bundled Python may not know where the system CA store lives."""
+    """Same approach as Decky itself: certifi's CA bundle, falling back to the system's."""
+    if certifi is not None:
+        try:
+            return ssl.create_default_context(cafile=certifi.where())
+        except Exception as e:
+            IMPORT_ERRORS["certifi-bundle"] = f"{type(e).__name__}: {e}"
     ctx = ssl.create_default_context()
     if ctx.cert_store_stats().get("x509_ca", 0) == 0:
         for path in _CA_CANDIDATES:
@@ -63,116 +79,32 @@ def _ssl_context() -> ssl.SSLContext:
 _SSL = _ssl_context()
 
 
-MAX_RESPONSE_BYTES = 20 * 1024 * 1024  # large podcast feeds are a few MB
-
-
-def _http_get(url: str, timeout: float = 15.0) -> bytes:
+def _check_url(url: str) -> None:
     # Feed URLs come from the frontend, so only allow web URLs (no file:// etc.).
     if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
         raise ValueError(f"Unsupported URL scheme: {url!r}")
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})  # noqa: S310 - scheme checked above
-    with urllib.request.urlopen(req, timeout=timeout, context=_SSL) as resp:  # noqa: S310
-        data = resp.read(MAX_RESPONSE_BYTES + 1)
-    if len(data) > MAX_RESPONSE_BYTES:
-        raise ValueError("Response too large")
-    return data
 
 
 async def _get(url: str) -> bytes:
-    return await asyncio.to_thread(_http_get, url)
+    _check_url(url)
+    if aiohttp is None:
+        raise RuntimeError(f"aiohttp unavailable: {IMPORT_ERRORS.get('aiohttp')}")
+    timeout = aiohttp.ClientTimeout(total=REQUEST_TIMEOUT)
+    async with aiohttp.ClientSession(timeout=timeout, headers={"User-Agent": USER_AGENT}) as session:
+        async with session.get(url, ssl=_SSL) as resp:
+            resp.raise_for_status()
+            chunks: list[bytes] = []
+            size = 0
+            async for chunk in resp.content.iter_chunked(64 * 1024):
+                size += len(chunk)
+                if size > MAX_RESPONSE_BYTES:
+                    raise ValueError("Response too large")
+                chunks.append(chunk)
+            return b"".join(chunks)
 
 
 async def _get_json(url: str) -> Any:
     return json.loads(await _get(url))
-
-
-def _strip_html(text: str | None, limit: int = 600) -> str:
-    if not text:
-        return ""
-    text = re.sub(r"<[^>]+>", " ", text)
-    text = re.sub(r"\s+", " ", text).strip()
-    return text[:limit] + ("…" if len(text) > limit else "")
-
-
-def _parse_duration(raw: str | None) -> int:
-    """itunes:duration may be seconds, MM:SS or HH:MM:SS."""
-    if not raw:
-        return 0
-    raw = raw.strip()
-    try:
-        parts = [int(float(p)) for p in raw.split(":")]
-    except ValueError:
-        return 0
-    seconds = 0
-    for p in parts:
-        seconds = seconds * 60 + p
-    return seconds
-
-
-def _parse_date(raw: str | None) -> int:
-    if not raw:
-        return 0
-    try:
-        return int(parsedate_to_datetime(raw.strip()).timestamp())
-    except (TypeError, ValueError):
-        return 0
-
-
-def _alltext(parent: ET.Element, path: str) -> str | None:
-    """Like findtext, but keeps text nested in stray inline elements (<b>, <p>…)."""
-    el = parent.find(path, NS)
-    return "".join(el.itertext()) if el is not None else None
-
-
-def parse_feed(xml_bytes: bytes, limit: int = 50) -> dict[str, Any]:
-    # Feeds are untrusted. defusedxml isn't available in Decky's bundled Python,
-    # so refuse DTDs outright: that blocks entity-expansion ("billion laughs")
-    # and external-entity attacks. Real podcast feeds never need a DOCTYPE.
-    if b"<!DOCTYPE" in xml_bytes[:4096].upper() or b"<!ENTITY" in xml_bytes.upper():
-        raise ValueError("Feed contains a DTD, refusing to parse")
-    root = ET.fromstring(xml_bytes)  # noqa: S314 - DTDs rejected above
-    channel = root.find("channel")
-    if channel is None:
-        raise ValueError("Not an RSS podcast feed")
-
-    channel_art = ""
-    img = channel.find("itunes:image", NS)
-    if img is not None:
-        channel_art = img.get("href", "")
-    elif channel.find("image/url") is not None:
-        channel_art = channel.findtext("image/url", "")
-
-    episodes = []
-    for item in channel.findall("item"):
-        enclosure = item.find("enclosure")
-        if enclosure is None or not enclosure.get("url"):
-            continue
-        ep_img = item.find("itunes:image", NS)
-        guid = item.findtext("guid") or enclosure.get("url")
-        episodes.append(
-            {
-                "guid": guid.strip(),
-                "title": (item.findtext("title") or "Untitled").strip(),
-                "url": enclosure.get("url"),
-                "mime": enclosure.get("type", "audio/mpeg"),
-                "published": _parse_date(item.findtext("pubDate")),
-                "duration": _parse_duration(item.findtext("itunes:duration", None, NS)),
-                "description": _strip_html(
-                    _alltext(item, "itunes:summary") or _alltext(item, "description")
-                ),
-                "artwork": ep_img.get("href", "") if ep_img is not None else channel_art,
-            }
-        )
-        if len(episodes) >= limit:
-            break
-
-    return {
-        "title": (channel.findtext("title") or "").strip(),
-        "author": (channel.findtext("itunes:author", None, NS) or "").strip(),
-        "artwork": channel_art,
-        "description": _strip_html(_alltext(channel, "description")),
-        "episodes": episodes,
-    }
 
 
 def _podcast_from_itunes(r: dict[str, Any]) -> dict[str, Any]:
@@ -194,7 +126,7 @@ class Plugin:
         """Load settings on first use, in case the UI calls in before _main has run."""
         if getattr(self, "settings_path", None):
             return
-        self.settings_path = os.path.join(decky.DECKY_SETTINGS_DIR, "settings.json")
+        self.settings_path = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "settings.json")
         self.settings = dict(DEFAULT_SETTINGS)
         try:
             with open(self.settings_path, "r", encoding="utf-8") as f:
@@ -266,13 +198,16 @@ class Plugin:
         by_id = {str(r.get("collectionId")): r for r in data.get("results", [])}
         return [_podcast_from_itunes(by_id[i]) for i in ids if i in by_id and by_id[i].get("feedUrl")]
 
-    async def get_episodes(self, feed_url: str, limit: int = 50) -> dict[str, Any]:
+    async def fetch_feed(self, feed_url: str) -> str:
+        """Raw RSS text. Parsed in the frontend, which has a full XML parser."""
         self._ensure()
-        feed = parse_feed(await _get(feed_url), limit)
+        data = await _get(feed_url)
+        return data.decode("utf-8", errors="replace")
+
+    async def get_progress(self, guids: list[str]) -> dict[str, int]:
+        self._ensure()
         progress = self.settings.get("progress", {})
-        for ep in feed["episodes"]:
-            ep["position"] = progress.get(ep["guid"], 0)
-        return feed
+        return {g: progress[g] for g in guids if g in progress}
 
     # ---------- podcasts: library ----------
     async def get_subscriptions(self) -> list[dict[str, Any]]:
@@ -355,6 +290,7 @@ class Plugin:
             "platform": platform.platform(),
             "settingsPath": self.settings_path,
             "caCerts": _SSL.cert_store_stats().get("x509_ca", 0),
+            "importErrors": IMPORT_ERRORS,
         }
         try:
             await _get(f"{ITUNES_SEARCH}?term=test&media=podcast&limit=1")
