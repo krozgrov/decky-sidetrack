@@ -106,5 +106,13 @@ class PluginTests(unittest.TestCase):
         self.assertFalse(asyncio.run(self.p.set_setting("bogus", 1)))
 
 
+class EarlyCallTests(unittest.TestCase):
+    def test_methods_work_before_main(self):
+        p = main.Plugin()  # _main not awaited yet
+        settings = asyncio.run(p.get_settings())
+        self.assertEqual(settings["country"], "us")
+        self.assertIn("python", asyncio.run(p.get_diagnostics()))
+
+
 if __name__ == "__main__":
     unittest.main()

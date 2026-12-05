@@ -61,3 +61,25 @@ export const unsubscribe = callable<[feedUrl: string], Podcast[]>("unsubscribe")
 export const saveProgress = callable<[guid: string, seconds: number], boolean>("save_progress");
 
 export const searchSongs = callable<[term: string, limit?: number], Song[]>("search_songs");
+
+export interface Diagnostics {
+  backend: string;
+  python: string;
+  platform: string;
+  settingsPath: string;
+  caCerts: number;
+  appleReachable: boolean;
+  appleError?: string;
+}
+
+export const getDiagnostics = callable<[], Diagnostics>("get_diagnostics");
+
+/** Reject if the backend doesn't answer, so the UI never waits forever. */
+export function withTimeout<T>(p: Promise<T>, ms = 10000, what = "Backend"): Promise<T> {
+  return Promise.race([
+    p,
+    new Promise<T>((_, reject) =>
+      setTimeout(() => reject(new Error(`${what} did not respond within ${ms / 1000}s`)), ms),
+    ),
+  ]);
+}
