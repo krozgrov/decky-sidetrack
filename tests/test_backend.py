@@ -45,7 +45,8 @@ class FreshSettingsDir(unittest.TestCase):
 
 class ImportGuardTests(unittest.TestCase):
     def test_main_only_imports_modules_decky_bundles(self):
-        tree = ast.parse(open(os.path.join(ROOT, "main.py"), encoding="utf-8").read())
+        with open(os.path.join(ROOT, "main.py"), encoding="utf-8") as f:
+            tree = ast.parse(f.read())
         used = set()
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
@@ -60,8 +61,6 @@ class DeckyProtocolTests(FreshSettingsDir):
     JSON, and the result must survive json.dumps (Decky's socket response)."""
 
     def test_public_methods_return_json(self):
-        import json
-
         p = main.Plugin()
         pod = {"collectionId": 1, "title": "T", "artist": "A", "artwork": "", "feedUrl": "https://x/f"}
         calls = {
@@ -110,8 +109,6 @@ class PhoneSigninTests(FreshSettingsDir, unittest.IsolatedAsyncioTestCase):
         return int(head.split(b" ")[1]), body
 
     async def post_pair(self, payload: dict) -> tuple[int, dict]:
-        import json
-
         body = json.dumps(payload).encode()
         status, out = await self.request(
             b"POST /pair HTTP/1.1\r\nHost: deck\r\nContent-Type: application/json\r\n"

@@ -106,7 +106,7 @@ jobs:
           MUSICKIT_KEY_ID: ${{ secrets.MUSICKIT_KEY_ID }}
           MUSICKIT_TEAM_ID: ${{ secrets.MUSICKIT_TEAM_ID }}
         run: |
-          pip install --quiet "pyjwt[crypto]"
+          pip install --quiet --require-hashes -r tools/requirements-release.txt
           unzip -q decky-sidetracks.zip -d pkg
           python tools/embed_developer_token.py pkg/decky-sidetracks/dist/index.js
           rm decky-sidetracks.zip
