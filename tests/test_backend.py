@@ -66,6 +66,20 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(e1["artwork"], "https://example.com/ep1.jpg")
 
 
+class HardeningTests(unittest.TestCase):
+    def test_rejects_non_web_urls(self):
+        for url in ("file:///etc/passwd", "ftp://x/feed", "/etc/passwd"):
+            with self.assertRaises(ValueError):
+                main._http_get(url)
+
+    def test_rejects_entity_expansion(self):
+        bomb = b"""<?xml version="1.0"?>
+<!DOCTYPE lolz [<!ENTITY lol "lol"><!ENTITY lol2 "&lol;&lol;&lol;&lol;">]>
+<rss><channel><title>&lol2;</title></channel></rss>"""
+        with self.assertRaises(ValueError):
+            main.parse_feed(bomb)
+
+
 class PluginTests(unittest.TestCase):
     def setUp(self):
         self.p = main.Plugin()

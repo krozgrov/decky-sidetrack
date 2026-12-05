@@ -2,23 +2,32 @@ name: Build
 
 on:
   push:
-    branches: [main]
-    tags: ["v*"]
+    branches:
+      - main
+    tags:
+      - "v*"
   pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
-          cache: pnpm
-      - uses: actions/setup-python@v5
+      # Corepack reads the pnpm version from `packageManager` in package.json.
+      - run: corepack enable
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
 
@@ -39,8 +48,16 @@ jobs:
           name: decky-apple-music
           path: out/decky-apple-music.zip
 
-      - name: Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
         with:
-          files: out/decky-apple-music.zip
+          name: decky-apple-music
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: decky-apple-music.zip
