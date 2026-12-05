@@ -190,7 +190,10 @@ class Plugin:
     settings: dict[str, Any]
 
     # ---------- lifecycle ----------
-    async def _main(self):
+    def _ensure(self):
+        """Load settings on first use, in case the UI calls in before _main has run."""
+        if getattr(self, "settings_path", None):
+            return
         self.settings_path = os.path.join(decky.DECKY_SETTINGS_DIR, "settings.json")
         self.settings = dict(DEFAULT_SETTINGS)
         try:
@@ -200,10 +203,14 @@ class Plugin:
             pass
         except Exception as e:  # corrupt file: keep defaults
             decky.logger.error(f"Failed to read settings: {e}")
+
+    async def _main(self):
+        self._ensure()
         decky.logger.info("Apple Music & Podcasts backend loaded")
 
     async def _unload(self):
-        self._save()
+        if getattr(self, "settings_path", None):
+            self._save()
         decky.logger.info("Apple Music & Podcasts backend unloaded")
 
     async def _uninstall(self):
@@ -218,10 +225,12 @@ class Plugin:
 
     # ---------- settings ----------
     async def get_settings(self) -> dict[str, Any]:
+        self._ensure()
         # never hand the full progress map to the UI; it can grow large
         return {k: v for k, v in self.settings.items() if k != "progress"}
 
     async def set_setting(self, key: str, value: Any) -> bool:
+        self._ensure()
         if key not in DEFAULT_SETTINGS or key in ("progress", "subscriptions"):
             return False
         self.settings[key] = value
@@ -230,6 +239,7 @@ class Plugin:
 
     # ---------- podcasts: discovery ----------
     async def search_podcasts(self, term: str, limit: int = 25) -> list[dict[str, Any]]:
+        self._ensure()
         if not term.strip():
             return []
         q = urllib.parse.urlencode(
@@ -245,6 +255,7 @@ class Plugin:
         return [_podcast_from_itunes(r) for r in data.get("results", []) if r.get("feedUrl")]
 
     async def top_podcasts(self, limit: int = 25) -> list[dict[str, Any]]:
+        self._ensure()
         country = self.settings.get("country", "us")
         chart = await _get_json(APPLE_TOP_CHART.format(country=country, limit=limit))
         ids = [r["id"] for r in chart.get("feed", {}).get("results", [])]
@@ -256,6 +267,7 @@ class Plugin:
         return [_podcast_from_itunes(by_id[i]) for i in ids if i in by_id and by_id[i].get("feedUrl")]
 
     async def get_episodes(self, feed_url: str, limit: int = 50) -> dict[str, Any]:
+        self._ensure()
         feed = parse_feed(await _get(feed_url), limit)
         progress = self.settings.get("progress", {})
         for ep in feed["episodes"]:
@@ -264,9 +276,11 @@ class Plugin:
 
     # ---------- podcasts: library ----------
     async def get_subscriptions(self) -> list[dict[str, Any]]:
+        self._ensure()
         return self.settings.get("subscriptions", [])
 
     async def subscribe(self, podcast: dict[str, Any]) -> list[dict[str, Any]]:
+        self._ensure()
         subs = [s for s in self.settings["subscriptions"] if s.get("feedUrl") != podcast.get("feedUrl")]
         subs.insert(0, podcast)
         self.settings["subscriptions"] = subs
@@ -274,6 +288,7 @@ class Plugin:
         return subs
 
     async def unsubscribe(self, feed_url: str) -> list[dict[str, Any]]:
+        self._ensure()
         self.settings["subscriptions"] = [
             s for s in self.settings["subscriptions"] if s.get("feedUrl") != feed_url
         ]
@@ -281,6 +296,7 @@ class Plugin:
         return self.settings["subscriptions"]
 
     async def save_progress(self, guid: str, seconds: float) -> bool:
+        self._ensure()
         progress = self.settings.setdefault("progress", {})
         if seconds <= 5:
             progress.pop(guid, None)
@@ -297,6 +313,7 @@ class Plugin:
     async def search_songs(self, term: str, limit: int = 25) -> list[dict[str, Any]]:
         """iTunes Search for songs. Works with no Apple Music subscription and
         returns a 30-second preview URL, so the Music tab is useful out of the box."""
+        self._ensure()
         if not term.strip():
             return []
         q = urllib.parse.urlencode(
@@ -324,3 +341,25 @@ class Plugin:
                 }
             )
         return out
+
+    # ---------- diagnostics ----------
+    async def get_diagnostics(self) -> dict[str, Any]:
+        """Shown in the Settings tab so on-device problems can be reported."""
+        self._ensure()
+        import platform
+        import sys
+
+        info: dict[str, Any] = {
+            "backend": "ok",
+            "python": sys.version.split()[0],
+            "platform": platform.platform(),
+            "settingsPath": self.settings_path,
+            "caCerts": _SSL.cert_store_stats().get("x509_ca", 0),
+        }
+        try:
+            await _get(f"{ITUNES_SEARCH}?term=test&media=podcast&limit=1")
+            info["appleReachable"] = True
+        except Exception as e:
+            info["appleReachable"] = False
+            info["appleError"] = f"{type(e).__name__}: {e}"
+        return info

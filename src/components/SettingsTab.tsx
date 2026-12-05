@@ -1,8 +1,19 @@
 import { ButtonItem, DropdownItem, PanelSection, PanelSectionRow, TextField } from "@decky/ui";
 import { toaster } from "@decky/api";
 import { useEffect, useState } from "react";
-import { getSettings, setSetting, Settings } from "../lib/backend";
+import { Diagnostics, getDiagnostics, getSettings, setSetting, Settings, withTimeout } from "../lib/backend";
 import * as mk from "../lib/musickit";
+
+const DEFAULTS: Settings = {
+  country: "us",
+  subscriptions: [],
+  volume: 0.8,
+  playbackRate: 1,
+  musicDeveloperToken: "",
+  musicUserToken: "",
+};
+
+const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 const COUNTRIES = ["us", "ca", "gb", "au", "nz", "ie", "de", "fr", "es", "it", "nl", "se", "jp", "br", "mx", "in"];
 
@@ -17,20 +28,51 @@ export async function initMusicKitFromSettings(s: Settings): Promise<void> {
 
 export function SettingsTab() {
   const [s, setS] = useState<Settings | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [diag, setDiag] = useState<Diagnostics | null>(null);
+  const [diagError, setDiagError] = useState<string | null>(null);
+  const [diagBusy, setDiagBusy] = useState(false);
   const [devToken, setDevToken] = useState("");
   const [userToken, setUserToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [authorized, setAuthorized] = useState(mk.isAuthorized());
 
   useEffect(() => {
-    getSettings().then((v) => {
-      setS(v);
-      setDevToken(v.musicDeveloperToken);
-      setUserToken(v.musicUserToken);
-    });
+    withTimeout(getSettings(), 10000, "Plugin backend")
+      .then((v) => {
+        setS(v);
+        setDevToken(v.musicDeveloperToken);
+        setUserToken(v.musicUserToken);
+      })
+      .catch((e) => {
+        console.error("[apple-music] get_settings failed", e);
+        setLoadError(errText(e));
+        setS(DEFAULTS);
+      });
   }, []);
 
-  if (!s) return null;
+  const runDiagnostics = async () => {
+    setDiagBusy(true);
+    setDiagError(null);
+    try {
+      setDiag(await withTimeout(getDiagnostics(), 25000, "Plugin backend"));
+    } catch (e) {
+      setDiag(null);
+      setDiagError(errText(e));
+    } finally {
+      setDiagBusy(false);
+    }
+  };
+
+  if (!s) {
+    return (
+      <PanelSection title="Settings">
+        <PanelSectionRow>
+          <div style={{ fontSize: 12, opacity: 0.75 }}>Loading settings…</div>
+        </PanelSectionRow>
+      </PanelSection>
+    );
+  }
 
   const connect = async () => {
     setBusy(true);
@@ -59,6 +101,16 @@ export function SettingsTab() {
 
   return (
     <>
+      {loadError ? (
+        <PanelSection title="Problem loading settings">
+          <PanelSectionRow>
+            <div style={{ color: "#ff6b6b", fontSize: 12, wordBreak: "break-word" }}>
+              {loadError}. Showing defaults; changes may not be saved. Run Diagnostics below and check
+              Decky's plugin log.
+            </div>
+          </PanelSectionRow>
+        </PanelSection>
+      ) : null}
       <PanelSection title="General">
         <PanelSectionRow>
           <DropdownItem
@@ -106,6 +158,34 @@ export function SettingsTab() {
             <ButtonItem layout="below" onClick={disconnect}>
               Sign out
             </ButtonItem>
+          </PanelSectionRow>
+        ) : null}
+      </PanelSection>
+      <PanelSection title="Diagnostics">
+        <PanelSectionRow>
+          <ButtonItem layout="below" disabled={diagBusy} onClick={runDiagnostics}>
+            {diagBusy ? "Checking…" : "Run diagnostics"}
+          </ButtonItem>
+        </PanelSectionRow>
+        {diagError ? (
+          <PanelSectionRow>
+            <div style={{ color: "#ff6b6b", fontSize: 12, wordBreak: "break-word" }}>
+              Backend not responding: {diagError}
+            </div>
+          </PanelSectionRow>
+        ) : null}
+        {diag ? (
+          <PanelSectionRow>
+            <div style={{ fontSize: 12, lineHeight: 1.5, wordBreak: "break-word" }}>
+              <div>Backend: {diag.backend}</div>
+              <div>Python: {diag.python}</div>
+              <div>System: {diag.platform}</div>
+              <div>CA certificates: {diag.caCerts}</div>
+              <div style={{ color: diag.appleReachable ? undefined : "#ff6b6b" }}>
+                Apple servers: {diag.appleReachable ? "reachable" : `unreachable (${diag.appleError})`}
+              </div>
+              <div style={{ opacity: 0.6 }}>Settings file: {diag.settingsPath}</div>
+            </div>
           </PanelSectionRow>
         ) : null}
       </PanelSection>
