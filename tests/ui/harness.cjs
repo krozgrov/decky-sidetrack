@@ -35,7 +35,7 @@ function makeWav(seconds = 15, rate = 8000) {
   return buf;
 }
 const WAV = makeWav();
-const SIGNIN_PAGE = "https://krozgrov.github.io/decky-apple-music/signin/";
+const SIGNIN_PAGE = "https://krozgrov.github.io/decky-sidetrack/signin/";
 // A made-up token in the JWT shape, built in pieces so secret scanners don't flag it.
 const FAKE_DEV_TOKEN = ["eyJhbGciOiJFUzI1NiJ9", "eyJpc3MiOiJURVNUIn0", "fake-signature"].join(".");
 // Stands in for Apple's MusicKit JS on the phone: configure() then authorize() returns a token.

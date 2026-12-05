@@ -25,7 +25,7 @@ import decky  # provided by Decky Loader at runtime
 DEFAULT_SETTINGS: dict[str, Any] = {
     "country": "us",
     # HTTPS page the phone opens; see site/signin and docs/DECKY_PLATFORM_NOTES.md
-    "signinPageUrl": "https://krozgrov.github.io/decky-apple-music/signin/",
+    "signinPageUrl": "https://krozgrov.github.io/decky-sidetrack/signin/",
     "subscriptions": [],  # [{collectionId, title, artist, artwork, feedUrl}]
     "progress": {},  # {episodeGuid: seconds}
     "history": {},  # {episodeGuid: {title, show, artwork, url, duration, feedUrl, position, updated}}
@@ -34,6 +34,9 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "musicDeveloperToken": "",
     "musicUserToken": "",
 }
+# Before the repository was renamed to decky-sidetrack.
+OLD_PLUGIN_FOLDER = "decky-apple-music"
+OLD_SIGNIN_PAGE_URL = "https://krozgrov.github.io/decky-apple-music/signin/"
 MAX_PROGRESS_ENTRIES = 500
 MAX_HISTORY_ENTRIES = 30
 FINISHED_WITHIN_SECONDS = 30  # this close to the end counts as finished (5% for short audio)
@@ -110,13 +113,22 @@ class Plugin:
             return
         self.settings_path = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "settings.json")
         self.settings = json.loads(json.dumps(DEFAULT_SETTINGS))  # deep copy: no shared dicts
+        path = self.settings_path
+        if not os.path.exists(path):
+            # Installed under the old name? Bring over the library, resume points and sign-in.
+            old = os.path.join(os.path.dirname(decky.DECKY_PLUGIN_SETTINGS_DIR), OLD_PLUGIN_FOLDER, "settings.json")
+            if os.path.exists(old):
+                path = old
+                decky.logger.info("Importing settings from the previous plugin name")
         try:
-            with open(self.settings_path, "r", encoding="utf-8") as f:
+            with open(path, "r", encoding="utf-8") as f:
                 self.settings.update(json.load(f))
         except FileNotFoundError:
             pass
         except Exception as e:  # corrupt file: keep defaults
             decky.logger.error(f"Failed to read settings: {e}")
+        if self.settings.get("signinPageUrl") == OLD_SIGNIN_PAGE_URL:
+            self.settings["signinPageUrl"] = DEFAULT_SETTINGS["signinPageUrl"]
 
     async def _main(self):
         self._ensure()

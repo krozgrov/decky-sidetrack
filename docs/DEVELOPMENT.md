@@ -8,7 +8,7 @@ Technical details that used to live in the README. Users don't need any of this.
 pnpm install
 pnpm build
 # copy to the device (Decky's plugin folder is ~/homebrew/plugins)
-rsync -av --exclude node_modules ./ deck@steamdeck:~/homebrew/plugins/decky-apple-music/
+rsync -av --exclude node_modules ./ deck@steamdeck:~/homebrew/plugins/decky-sidetrack/
 ssh deck@steamdeck 'sudo systemctl restart plugin_loader'
 ```
 
@@ -47,7 +47,7 @@ needs two things:
    (home-network) address.
 
    The phone page is `site/signin/index.html`, published by GitHub Pages at
-   `https://krozgrov.github.io/decky-apple-music/signin/`. You can host the page on any HTTPS site instead and set
+   `https://krozgrov.github.io/decky-sidetrack/signin/`. You can host the page on any HTTPS site instead and set
    `signinPageUrl` in the plugin's `settings.json`.
 
 **Known limitation:** Apple Music tracks are DRM-protected (Widevine on Linux). Whether the Steam
@@ -83,7 +83,7 @@ Quick Access Menu (React, @decky/ui)
 | `tests/` | Backend unit tests and the end-to-end UI harness (`tests/ui`) |
 | `docs/DECKY_PLATFORM_NOTES.md` | Decky and Steam platform rules this plugin follows, with sources |
 
-Settings are stored in `~/homebrew/settings/decky-apple-music/settings.json`. Your developer and user
+Settings are stored in `~/homebrew/settings/decky-sidetrack/settings.json`. Your developer and user
 tokens are stored there in plain text, so treat that file like a password.
 
 ## Development

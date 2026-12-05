@@ -25,10 +25,13 @@ Use the Now Playing controls at the top of Sidetrack to pause, skip, seek and ch
 ## Install
 
 1. Install [Decky Loader](https://decky.xyz) if you haven't already.
-2. Download **`decky-apple-music.zip`** from the [latest release](../../releases/latest).
+2. Download **`decky-sidetrack.zip`** from the [latest release](../../releases/latest).
 3. On your Deck, open the Quick Access Menu (`…`) → **Decky** → ⚙️ Settings. Turn on
    **Developer mode**, then go to the **Developer** tab and choose **Install plugin from ZIP file**.
 4. Open the Quick Access Menu again and find **Sidetrack** in the Decky tab.
+
+Updating from a version before 0.3.0? Uninstall the old Sidetrack from Decky first. Your library,
+resume points and sign-in carry over.
 
 ## Signing in to Apple Music (optional)
 

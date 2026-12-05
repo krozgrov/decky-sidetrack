@@ -50,15 +50,15 @@ jobs:
 
       - name: Package plugin zip
         run: |
-          NAME=decky-apple-music
+          NAME=decky-sidetrack
           mkdir -p out/$NAME
           cp -r dist main.py plugin.json package.json LICENSE README.md out/$NAME/
           cd out && zip -r $NAME.zip $NAME
 
       - uses: actions/upload-artifact@v7
         with:
-          name: decky-apple-music
-          path: out/decky-apple-music.zip
+          name: decky-sidetrack
+          path: out/decky-sidetrack.zip
 
   release:
     # Publishes a GitHub Release with the plugin zip when either:
@@ -92,7 +92,7 @@ jobs:
       - if: steps.version.outputs.publish == 'true'
         uses: actions/download-artifact@v8
         with:
-          name: decky-apple-music
+          name: decky-sidetrack
       # Only this job can read the MusicKit key: it lives in the "release" environment,
       # which only main and v* tags may use. The token is made fresh and built into the zip.
       - if: steps.version.outputs.publish == 'true'
@@ -107,10 +107,10 @@ jobs:
           MUSICKIT_TEAM_ID: ${{ secrets.MUSICKIT_TEAM_ID }}
         run: |
           pip install --quiet "pyjwt[crypto]"
-          unzip -q decky-apple-music.zip -d pkg
-          python tools/embed_developer_token.py pkg/decky-apple-music/dist/index.js
-          rm decky-apple-music.zip
-          (cd pkg && zip -qr ../decky-apple-music.zip decky-apple-music)
+          unzip -q decky-sidetrack.zip -d pkg
+          python tools/embed_developer_token.py pkg/decky-sidetrack/dist/index.js
+          rm decky-sidetrack.zip
+          (cd pkg && zip -qr ../decky-sidetrack.zip decky-sidetrack)
       - if: steps.version.outputs.publish == 'true'
         uses: softprops/action-gh-release@v3
         with:
@@ -118,4 +118,4 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: ${{ steps.version.outputs.tag }}
           generate_release_notes: true
-          files: decky-apple-music.zip
+          files: decky-sidetrack.zip
