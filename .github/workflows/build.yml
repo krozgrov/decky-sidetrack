@@ -34,8 +34,19 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm build
-      - run: pip install -r requirements-dev.txt
       - run: python -m unittest discover tests
+
+      # End-to-end: the built plugin in Chromium with the real main.py behind it
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm build:harness
+      - run: pnpm test:ui
+      - name: Upload harness screenshots on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: harness-failures
+          path: tests/ui/.build/*.png
+          if-no-files-found: ignore
 
       - name: Package plugin zip
         run: |

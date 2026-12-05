@@ -1,0 +1,52 @@
+"""Runs main.py the way Decky Loader does, for the UI harness.
+
+Mirrors decky_loader/plugin/sandboxed_plugin.py: a `decky` module is injected,
+main.py is loaded with spec_from_file_location, Plugin() is instantiated,
+_main() runs as a task, and each call is {"id", "method", "args"} -> a JSON
+response {"id", "res", "success"} where an exception becomes success=false and
+res=str(e). One JSON message per line on stdin/stdout.
+"""
+import asyncio
+import json
+import logging
+import os
+import sys
+import types
+from importlib.util import module_from_spec, spec_from_file_location
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+settings_dir = os.environ["HARNESS_SETTINGS_DIR"]
+
+decky = types.ModuleType("decky")
+decky.DECKY_PLUGIN_SETTINGS_DIR = settings_dir
+decky.logger = logging.getLogger("plugin")
+logging.basicConfig(stream=sys.stderr, level=logging.INFO)
+sys.modules["decky"] = decky
+sys.modules["decky_plugin"] = decky
+
+
+async def main():
+    spec = spec_from_file_location("_", os.path.join(ROOT, "main.py"))
+    module = module_from_spec(spec)
+    spec.loader.exec_module(module)
+    plugin = module.Plugin()
+    asyncio.get_event_loop().create_task(plugin._main())
+
+    loop = asyncio.get_event_loop()
+    reader = asyncio.StreamReader()
+    await loop.connect_read_pipe(lambda: asyncio.StreamReaderProtocol(reader), sys.stdin)
+    while line := await reader.readline():
+        data = json.loads(line)
+        d = {"id": data["id"], "res": None, "success": True}
+        try:
+            if data["method"].startswith("_"):
+                raise RuntimeError(f"tried to call private method {data['method']}")
+            d["res"] = await getattr(plugin, data["method"])(*data["args"])
+        except Exception as e:
+            d["res"] = str(e)
+            d["success"] = False
+        sys.stdout.write(json.dumps(d, ensure_ascii=False) + "\n")
+        sys.stdout.flush()
+
+
+asyncio.run(main())

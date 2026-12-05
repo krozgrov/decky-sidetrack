@@ -1,0 +1,271 @@
+/**
+ * End-to-end harness: runs the built plugin (dist/index.js) in Chromium the way
+ * Decky Loader runs it inside the Steam client, with the real main.py behind it.
+ *
+ *   pnpm build && pnpm test:ui
+ *
+ * - Steam's React and @decky/ui are provided as window globals (runtime.js).
+ * - @decky/api connects to a stand-in loader whose callable() goes to main.py
+ *   through py_bridge.py, using Decky's request/response protocol.
+ * - fetchNoCors and getExternalResourceURL go to Decky's /fetch proxy URL,
+ *   which this harness answers from tests/ui/fixtures (no real network).
+ * - Any request the plugin makes that the harness doesn't expect fails the run.
+ */
+const { chromium } = require("playwright");
+const { spawn } = require("child_process");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+
+const ROOT = path.resolve(__dirname, "..", "..");
+const FIX = path.join(__dirname, "fixtures");
+const OUT = path.join(__dirname, ".build");
+const BUNDLE = path.join(ROOT, "dist", "index.js");
+const RUNTIME = path.join(OUT, "runtime.js");
+
+/** A short tone as a WAV file, so <audio> really plays. */
+function makeWav(seconds = 15, rate = 8000) {
+  const n = seconds * rate;
+  const buf = Buffer.alloc(44 + n * 2);
+  buf.write("RIFF", 0); buf.writeUInt32LE(36 + n * 2, 4); buf.write("WAVE", 8);
+  buf.write("fmt ", 12); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(1, 22);
+  buf.writeUInt32LE(rate, 24); buf.writeUInt32LE(rate * 2, 28); buf.writeUInt16LE(2, 32); buf.writeUInt16LE(16, 34);
+  buf.write("data", 36); buf.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) buf.writeInt16LE(Math.round(Math.sin((i / rate) * 2 * Math.PI * 440) * 3000), 44 + i * 2);
+  return buf;
+}
+const WAV = makeWav();
+
+/** What Apple (and podcast hosts) would answer, keyed by the real URL. */
+function fixtureFor(url) {
+  const u = new URL(url);
+  const json = (f) => ({ status: 200, contentType: "application/json", body: fs.readFileSync(path.join(FIX, f)) });
+  if (u.host === "itunes.apple.com" && u.pathname === "/search") {
+    return json(u.searchParams.get("media") === "music" ? "song-search.json" : "podcast-search.json");
+  }
+  if (u.host === "itunes.apple.com" && u.pathname === "/lookup") return json("lookup.json");
+  if (u.host === "rss.applemarketingtools.com") return json("top-chart.json");
+  if (u.host === "feeds.example.com") {
+    return { status: 200, contentType: "application/rss+xml", body: fs.readFileSync(path.join(FIX, "feed.xml")) };
+  }
+  if (u.host === "audio-ssl.itunes.apple.com" || u.host === "media.example.com") {
+    return { status: 200, contentType: "audio/wav", body: WAV };
+  }
+  return null;
+}
+
+class Backend {
+  constructor({ dead = false } = {}) {
+    this.dead = dead;
+    this.settingsDir = fs.mkdtempSync(path.join(os.tmpdir(), "decky-settings-"));
+    this.pending = new Map();
+    this.nextId = 1;
+    this.log = "";
+    if (dead) return; // like a backend that crashed on import: calls never answer
+    this.proc = spawn("python3", [path.join(__dirname, "py_bridge.py")], {
+      env: { ...process.env, HARNESS_SETTINGS_DIR: this.settingsDir },
+    });
+    let buf = "";
+    this.proc.stdout.on("data", (d) => {
+      buf += d;
+      let i;
+      while ((i = buf.indexOf("\n")) >= 0) {
+        const msg = JSON.parse(buf.slice(0, i));
+        buf = buf.slice(i + 1);
+        this.pending.get(msg.id)?.(msg);
+        this.pending.delete(msg.id);
+      }
+    });
+    this.proc.stderr.on("data", (d) => (this.log += d));
+  }
+  call(method, args) {
+    if (this.dead) return new Promise(() => {});
+    const id = this.nextId++;
+    return new Promise((resolve) => {
+      this.pending.set(id, resolve);
+      this.proc.stdin.write(JSON.stringify({ id, method, args }) + "\n");
+    });
+  }
+  settingsFile() {
+    const f = path.join(this.settingsDir, "settings.json");
+    return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : {};
+  }
+  stop() {
+    this.proc?.kill();
+  }
+}
+
+async function startPlugin(browser, { dead = false, blockDirectMedia = false } = {}) {
+  const backend = new Backend({ dead });
+  const page = await browser.newPage();
+  const problems = [];
+  const hits = { proxy: [], direct: [] };
+  page.on("pageerror", (e) => problems.push(`page error: ${e.message}`));
+  page.on("console", (m) => {
+    if (m.type() === "error") problems.push(`console error: ${m.text()}`);
+  });
+  await page.exposeFunction("__pyCall", (method, args) => backend.call(method, args));
+
+  await page.route("**/*", async (route) => {
+    const url = route.request().url();
+    const u = new URL(url);
+    if (u.host === "harness.local") {
+      if (u.pathname === "/") {
+        return route.fulfill({
+          contentType: "text/html",
+          body: `<!doctype html><html><body><div id="root"></div><script src="/runtime.js"></script></body></html>`,
+        });
+      }
+      if (u.pathname === "/runtime.js") return route.fulfill({ contentType: "text/javascript", body: fs.readFileSync(RUNTIME) });
+      if (u.pathname === "/dist/index.js") return route.fulfill({ contentType: "text/javascript", body: fs.readFileSync(BUNDLE) });
+    }
+    if (u.host === "127.0.0.1:1337" && u.pathname === "/fetch") {
+      const target = u.searchParams.get("fetch_url");
+      hits.proxy.push(target);
+      const fx = fixtureFor(target);
+      if (fx) return route.fulfill({ status: fx.status, contentType: fx.contentType, body: fx.body });
+      problems.push(`unexpected proxied request: ${target}`);
+      return route.fulfill({ status: 404, body: "no fixture" });
+    }
+    if (u.host === "is1-ssl.mzstatic.com") return route.fulfill({ status: 204 }); // artwork
+    const fx = fixtureFor(url);
+    if (fx && fx.contentType === "audio/wav") {
+      hits.direct.push(url);
+      if (blockDirectMedia) return route.abort("blockedbyclient");
+      return route.fulfill({ status: 200, contentType: fx.contentType, body: fx.body });
+    }
+    problems.push(`unexpected direct request: ${url}`);
+    return route.abort();
+  });
+
+  await page.goto("http://harness.local/");
+  await page.evaluate(() => window.__mount("/dist/index.js"));
+  await page.getByText("Apple Music & Podcasts").first().waitFor();
+  return { page, backend, problems, hits };
+}
+
+const tab = (page, name) => page.getByRole("button", { name, exact: true }).click();
+const nowPlayingTime = (page) =>
+  page.locator('section[data-panel="Now Playing"] .slider-label').first().textContent();
+
+async function waitForPlayback(page) {
+  await page.locator('section[data-panel="Now Playing"]').waitFor();
+  // position label moves past 0:00 only when audio is really playing
+  await page.waitForFunction(() => {
+    const el = document.querySelector('section[data-panel="Now Playing"] .slider-label');
+    return el && /^0:0[1-9]/.test(el.textContent);
+  }, null, { timeout: 15000 });
+}
+
+const scenarios = {
+  async "plugin loads and every tab renders"(browser) {
+    const ctx = await startPlugin(browser);
+    for (const t of ["Music", "Settings", "Podcasts"]) await tab(ctx.page, t);
+    await ctx.page.getByText("Your Library").waitFor();
+    return ctx;
+  },
+
+  async "settings load from the backend and diagnostics pass"(browser) {
+    const ctx = await startPlugin(browser);
+    await tab(ctx.page, "Settings");
+    await ctx.page.getByLabel("Store country").waitFor();
+    await ctx.page.getByText("Connect Apple Music", { exact: true }).waitFor();
+    await ctx.page.getByRole("button", { name: "Run diagnostics" }).click();
+    await ctx.page.getByText("Backend: ok").waitFor();
+    await ctx.page.getByText("Apple servers (via Decky): reachable").waitFor();
+    await ctx.page.getByLabel("Store country").selectOption("gb");
+    await ctx.page.waitForTimeout(300);
+    if (ctx.backend.settingsFile().country !== "gb") throw new Error("country not saved by backend");
+    return ctx;
+  },
+
+  async "music search plays a 30-second preview"(browser) {
+    const ctx = await startPlugin(browser);
+    await tab(ctx.page, "Music");
+    await ctx.page.getByLabel("Songs, albums, artists").fill("harness");
+    await ctx.page.getByRole("button", { name: "Search", exact: true }).click();
+    await ctx.page.getByText("Harness Song One").click();
+    await ctx.page.getByText("Test Artist · Apple Music · 30s preview").waitFor();
+    await waitForPlayback(ctx.page);
+    if (!ctx.hits.direct.some((u) => u.includes("preview-501"))) throw new Error("preview was not requested");
+    return ctx;
+  },
+
+  async "preview falls back to Decky's media proxy when direct audio is blocked"(browser) {
+    const ctx = await startPlugin(browser, { blockDirectMedia: true });
+    await tab(ctx.page, "Music");
+    await ctx.page.getByLabel("Songs, albums, artists").fill("harness");
+    await ctx.page.getByRole("button", { name: "Search", exact: true }).click();
+    await ctx.page.getByText("Harness Song Two").click();
+    await waitForPlayback(ctx.page);
+    if (!ctx.hits.proxy.some((u) => u.includes("preview-502"))) throw new Error("proxy fallback not used");
+    // the blocked direct attempt logs a media error; that one is expected
+    ctx.problems = ctx.problems.filter((p) => !/ERR_BLOCKED_BY_CLIENT|Failed to load resource/.test(p));
+    return ctx;
+  },
+
+  async "podcast: browse charts, open show, play, save to library, resume"(browser) {
+    const ctx = await startPlugin(browser);
+    await ctx.page.getByRole("button", { name: "Browse top charts" }).click();
+    await ctx.page.getByText("Hardcore Test History").first().click();
+    await ctx.page.getByText("Episode 1: Origins & More").waitFor();
+    await ctx.page.getByRole("button", { name: /Add to library/ }).click();
+    await ctx.page.getByText("Episode 2: The Sequel").click();
+    await waitForPlayback(ctx.page);
+    await ctx.page.waitForTimeout(6500); // let it play past the 5s resume threshold
+    await ctx.page.locator('section[data-panel="Now Playing"] button').nth(1).click(); // pause -> saves position
+    await ctx.page.waitForTimeout(500);
+    const s = ctx.backend.settingsFile();
+    if (s.subscriptions?.[0]?.feedUrl !== "https://feeds.example.com/history.xml") throw new Error("not added to library");
+    if (!(s.progress?.["history-ep-2"] > 0)) {
+      throw new Error(`resume position not saved: ${JSON.stringify(s.progress)} (time ${await nowPlayingTime(ctx.page)})`);
+    }
+    return ctx;
+  },
+
+  async "dead backend: settings still render and explain the problem"(browser) {
+    const ctx = await startPlugin(browser, { dead: true });
+    await tab(ctx.page, "Settings");
+    await ctx.page.getByText(/Plugin backend did not respond within 10s/).waitFor({ timeout: 15000 });
+    await ctx.page.getByText("Connect Apple Music", { exact: true }).waitFor();
+    // previews don't need the backend at all
+    await tab(ctx.page, "Music");
+    await ctx.page.getByLabel("Songs, albums, artists").fill("harness");
+    await ctx.page.getByRole("button", { name: "Search", exact: true }).click();
+    await ctx.page.getByText("Harness Song One").click();
+    await waitForPlayback(ctx.page);
+    ctx.problems = ctx.problems.filter((p) => !/get_settings failed|settings load failed/.test(p));
+    return ctx;
+  },
+};
+
+(async () => {
+  for (const f of [BUNDLE, RUNTIME]) {
+    if (!fs.existsSync(f)) throw new Error(`${f} missing: run pnpm build && pnpm build:harness`);
+  }
+  const only = process.argv[2];
+  const browser = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] });
+  let failed = 0;
+  for (const [name, run] of Object.entries(scenarios)) {
+    if (only && !name.includes(only)) continue;
+    let ctx;
+    const t0 = Date.now();
+    try {
+      ctx = await run(browser);
+      if (ctx.problems.length) throw new Error(ctx.problems.join("\n  "));
+      console.log(`✔ ${name} (${Date.now() - t0} ms)`);
+    } catch (e) {
+      failed++;
+      console.log(`✘ ${name}\n  ${e.message.split("\n").join("\n  ")}`);
+      if (ctx?.backend?.log) console.log(`  backend log:\n${ctx.backend.log.replace(/^/gm, "    ")}`);
+      const page = ctx?.page ?? browser.contexts().at(-1)?.pages().at(-1);
+      if (page) await page.screenshot({ path: path.join(OUT, `fail-${name.replace(/\W+/g, "-")}.png`) }).catch(() => {});
+    } finally {
+      ctx?.backend?.stop();
+      await ctx?.page?.close().catch(() => {});
+    }
+  }
+  await browser.close();
+  console.log(failed ? `\n${failed} scenario(s) failed` : "\nall scenarios passed");
+  process.exit(failed ? 1 : 0);
+})();

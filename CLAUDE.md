@@ -16,15 +16,18 @@ Bump `version` in package.json in a PR (e.g. `chore: release v0.2.0`) and merge 
 workflow on `main` sees a version with no release yet, creates tag `vX.Y.Z` and publishes a
 GitHub Release with `decky-apple-music.zip`. Pushing a `vX.Y.Z` tag by hand also works.
 
-## Backend (main.py) rules
-Decky runs `main.py` in its own frozen PyInstaller Python, which only contains the
-standard-library modules Decky itself uses. Importing anything else (for example
-`xml.etree`, `email.utils`, `urllib.request`) stops the backend from starting, and the
-UI then times out. Use `aiohttp` and `certifi` for HTTP (Decky's own stack), and do
-XML/HTML parsing in the frontend. `tests/test_backend.py` enforces an import allowlist.
-Use only names that exist in Decky's `decky` module, e.g. `decky.DECKY_PLUGIN_SETTINGS_DIR`.
+## Decky platform rules
+Read `docs/DECKY_PLATFORM_NOTES.md` before changing networking, the backend or playback.
+In short:
+- `main.py` runs in Decky's frozen PyInstaller Python and only stores data (`json`, `os`,
+  `typing`). Any other import can stop the backend from starting; a dead backend makes
+  every UI call hang. `tests/test_backend.py` enforces an import allowlist.
+- Only names from Decky's `decky` module exist, e.g. `decky.DECKY_PLUGIN_SETTINGS_DIR`.
+- Web requests go through `fetchNoCors` from `@decky/api` (`src/lib/apple.ts`), never Python.
+- Keep `dist/index.js` a single file: no dynamic `import()`.
 
 ## Checks before opening a PR
 - `pnpm typecheck && pnpm build`
-- `pip install -r requirements-dev.txt && python -m unittest discover tests`
+- `python -m unittest discover tests`
 - `ruff check .`
+- `pnpm build:harness && pnpm test:ui` (end-to-end harness, see docs/DECKY_PLATFORM_NOTES.md)
