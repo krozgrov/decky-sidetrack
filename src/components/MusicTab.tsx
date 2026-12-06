@@ -33,7 +33,8 @@ const previewRows = (songs: Song[]): Row[] => {
   }));
 };
 
-const fullPlayback = () => mk.isConfigured() && mk.isAuthorized();
+/** Full songs need MusicKit signed in and Widevine in Steam's browser; otherwise MusicKit plays previews. */
+const fullPlayback = () => mk.isConfigured() && mk.isAuthorized() && mk.hasWidevine();
 
 /** Play a library song in full when MusicKit works, otherwise its 30-second preview. */
 function playLibrarySongs(songs: lib.LibraryItem[], i: number) {
@@ -199,6 +200,17 @@ export function MusicTab({ onOpenSettings }: { onOpenSettings: () => void }) {
       <PanelSection title="Your Library">
         {tokens ? (
           <>
+            {fullPlayback() ? null : (
+              <PanelSectionRow>
+                <ButtonItem
+                  layout="below"
+                  onClick={onOpenSettings}
+                  description="Songs play as 30-second previews until full-length songs are turned on."
+                >
+                  Enable full-length songs…
+                </ButtonItem>
+              </PanelSectionRow>
+            )}
             {shelf("playlists", "Playlists", lib.playlists)}
             {shelf("recent", "Recently Played", lib.recentlyPlayed)}
             {shelf("albums", "Albums", lib.albums)}

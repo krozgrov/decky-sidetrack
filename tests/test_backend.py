@@ -41,6 +41,9 @@ class FreshSettingsDir(unittest.TestCase):
 
     def setUp(self):
         decky.DECKY_PLUGIN_SETTINGS_DIR = tempfile.mkdtemp()
+        # Never look at the real home or /var/lib/flatpak of the machine running the tests.
+        decky.DECKY_USER_HOME = tempfile.mkdtemp()
+        main.FLATPAK_SYSTEM_DIR = os.path.join(decky.DECKY_USER_HOME, "flatpak-system")
 
 
 class ImportGuardTests(unittest.TestCase):
@@ -75,6 +78,9 @@ class DeckyProtocolTests(FreshSettingsDir):
             "get_diagnostics": [],
             "start_phone_signin": [],
             "cancel_phone_signin": [],
+            "widevine_status": [],
+            "widevine_enable": [],
+            "widevine_disable": [],
         }
         public = {n for n in dir(main.Plugin) if not n.startswith("_") and callable(getattr(main.Plugin, n))}
         self.assertEqual(public, set(calls), "update this test when adding backend methods")
@@ -241,6 +247,132 @@ class RenameMigrationTests(unittest.TestCase):
         for folder, url in zip(main.OLD_PLUGIN_FOLDERS, main.OLD_SIGNIN_PAGE_URLS):
             with self.subTest(folder=folder):
                 self._import_from(folder, url)
+
+
+def _fake_cdm(folder, version, interfaces="10", library=True):
+    """A Widevine folder like Chrome's: manifest.json and the library."""
+    lib_dir = os.path.join(folder, "_platform_specific", "linux_x64")
+    os.makedirs(lib_dir, exist_ok=True)
+    with open(os.path.join(folder, "manifest.json"), "w", encoding="utf-8") as f:
+        json.dump({"version": version, "x-cdm-interface-versions": interfaces}, f)
+    if library:
+        lib = os.path.join(lib_dir, "libwidevinecdm.so")
+        with open(lib, "wb") as f:
+            f.write(b"\x7fELF fake " + version.encode())
+        os.chmod(lib, 0o700)  # owner-only; the copy must keep it
+    return folder
+
+
+class WidevineTests(FreshSettingsDir):
+    """Full-length songs: copying a Widevine library into Steam's browser profile."""
+
+    def setUp(self):
+        super().setUp()
+        self.home = decky.DECKY_USER_HOME
+        self.profile = os.path.join(self.home, ".local", "share", "Steam", "config", "htmlcache")
+        os.makedirs(self.profile)
+        open(os.path.join(self.profile, "Local State"), "w").close()
+        self.chrome = os.path.join(
+            main.FLATPAK_SYSTEM_DIR, "app", "com.google.Chrome", "current", "active", "files", "extra", "WidevineCdm"
+        )
+        self.brave = os.path.join(
+            self.home, ".var", "app", "com.brave.Browser", "config", "BraveSoftware", "Brave-Browser", "WidevineCdm"
+        )
+        self.p = main.Plugin()
+        self.folder = os.path.join(os.path.realpath(self.profile), "WidevineCdm")
+
+    def run_(self, coro):
+        return asyncio.run(coro)
+
+    def hint(self):
+        with open(os.path.join(self.folder, "latest-component-updated-widevine-cdm"), encoding="utf-8") as f:
+            return json.load(f)
+
+    def test_no_source_says_install_chrome(self):
+        status = self.run_(self.p.widevine_status())
+        self.assertTrue(status["profileFound"])
+        self.assertIsNone(status["sourceVersion"])
+        result = self.run_(self.p.widevine_enable())
+        self.assertFalse(result["ok"])
+        self.assertIn("Google Chrome", result["error"])
+        self.assertFalse(os.path.exists(self.folder))
+
+    def test_no_steam_profile_changes_nothing(self):
+        os.remove(os.path.join(self.profile, "Local State"))
+        _fake_cdm(self.chrome, "4.10.3112.0")
+        self.assertFalse(self.run_(self.p.widevine_status())["profileFound"])
+        self.assertFalse(self.run_(self.p.widevine_enable())["ok"])
+        self.assertFalse(os.path.exists(self.folder))
+
+    def test_picks_newest_compatible_source(self):
+        _fake_cdm(self.chrome, "4.10.3112.0")
+        _fake_cdm(os.path.join(self.brave, "4.10.9999.0"), "4.10.9999.0", interfaces="11")  # wrong interface
+        _fake_cdm(os.path.join(self.brave, "4.10.5000.0"), "4.10.5000.0", library=False)  # no library
+        _fake_cdm(os.path.join(self.brave, "4.10.4000.0"), "4.10.4000.0", interfaces="9,10")
+        status = self.run_(self.p.widevine_status())
+        self.assertEqual((status["sourceVersion"], status["sourceName"]), ("4.10.4000.0", "Brave"))
+
+    def test_chrome_profile_marker_file_is_ignored(self):
+        # Chrome's Flatpak leaves an empty file named WidevineCdm in its profile.
+        marker = os.path.join(self.home, ".var", "app", "com.google.Chrome", "config", "google-chrome", "WidevineCdm")
+        os.makedirs(os.path.dirname(marker))
+        open(marker, "w").close()
+        _fake_cdm(self.chrome, "4.10.3112.0")
+        self.assertEqual(self.run_(self.p.widevine_status())["sourceVersion"], "4.10.3112.0")
+
+    def test_enable_copies_and_writes_hint_inside_widevinecdm(self):
+        _fake_cdm(self.chrome, "4.10.3112.0")
+        result = self.run_(self.p.widevine_enable())
+        self.assertEqual((result["ok"], result["version"], result["source"]), (True, "4.10.3112.0", "Google Chrome"))
+        dest = os.path.join(self.folder, "4.10.3112.0")
+        self.assertEqual(self.hint(), {"Path": dest})
+        lib = os.path.join(dest, "_platform_specific", "linux_x64", "libwidevinecdm.so")
+        self.assertEqual(os.stat(lib).st_mode & 0o777, 0o700)
+        self.assertFalse(os.path.exists(os.path.join(self.profile, "latest-component-updated-widevine-cdm")))
+        status = self.run_(self.p.widevine_status())
+        self.assertEqual((status["enabled"], status["installedVersion"], status["updateAvailable"]), (True, "4.10.3112.0", False))
+        self.assertEqual([n for n in os.listdir(self.folder) if n.endswith(".tmp")], [])
+
+    def test_update_replaces_our_older_copy(self):
+        _fake_cdm(self.chrome, "4.10.3112.0")
+        self.run_(self.p.widevine_enable())
+        _fake_cdm(os.path.join(self.brave, "4.10.4000.0"), "4.10.4000.0")
+        self.assertTrue(self.run_(self.p.widevine_status())["updateAvailable"])
+        self.run_(self.p.widevine_enable())
+        self.assertEqual(self.hint(), {"Path": os.path.join(self.folder, "4.10.4000.0")})
+        self.assertFalse(os.path.exists(os.path.join(self.folder, "4.10.3112.0")))
+
+    def test_disable_removes_only_our_copy(self):
+        _fake_cdm(self.chrome, "4.10.3112.0")
+        foreign = _fake_cdm(os.path.join(self.folder, "1.0.0.0"), "1.0.0.0")  # not ours: must survive
+        self.run_(self.p.widevine_enable())
+        self.assertTrue(self.run_(self.p.widevine_disable())["ok"])
+        self.assertTrue(os.path.isdir(foreign))
+        self.assertFalse(os.path.exists(os.path.join(self.folder, "4.10.3112.0")))
+        self.assertFalse(os.path.exists(os.path.join(self.folder, "latest-component-updated-widevine-cdm")))
+        status = self.run_(self.p.widevine_status())
+        self.assertEqual((status["enabled"], status["installedVersion"]), (False, None))
+
+    def test_disable_cleans_up_empty_folder(self):
+        _fake_cdm(self.chrome, "4.10.3112.0")
+        self.run_(self.p.widevine_enable())
+        self.run_(self.p.widevine_disable())
+        self.assertFalse(os.path.exists(self.folder))
+
+    def test_hint_outside_profile_is_not_trusted(self):
+        elsewhere = _fake_cdm(os.path.join(self.home, "elsewhere", "4.10.3112.0"), "4.10.3112.0")
+        os.makedirs(self.folder)
+        with open(os.path.join(self.folder, "latest-component-updated-widevine-cdm"), "w") as f:
+            json.dump({"Path": elsewhere}, f)
+        self.assertIsNone(self.run_(self.p.widevine_status())["installedVersion"])
+
+    def test_main_restores_copy_after_steam_clears_browser_data(self):
+        _fake_cdm(self.chrome, "4.10.3112.0")
+        self.run_(self.p.widevine_enable())
+        main._remove_tree(self.folder)  # Steam -> Clear web browser data
+        restarted = main.Plugin()
+        self.run_(restarted._main())
+        self.assertEqual(self.run_(restarted.widevine_status())["installedVersion"], "4.10.3112.0")
 
 
 class EarlyCallTests(FreshSettingsDir):

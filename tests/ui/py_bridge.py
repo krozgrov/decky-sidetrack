@@ -19,6 +19,8 @@ settings_dir = os.environ["HARNESS_SETTINGS_DIR"]
 
 decky = types.ModuleType("decky")
 decky.DECKY_PLUGIN_SETTINGS_DIR = settings_dir
+# A throwaway home: Steam's browser profile and Chrome/Brave Widevine fixtures live here.
+decky.DECKY_USER_HOME = os.environ["HARNESS_HOME"]
 decky.logger = logging.getLogger("plugin")
 logging.basicConfig(stream=sys.stderr, level=logging.INFO)
 
@@ -37,6 +39,7 @@ async def main():
     spec = spec_from_file_location("_", os.path.join(ROOT, "main.py"))
     module = module_from_spec(spec)
     spec.loader.exec_module(module)
+    module.FLATPAK_SYSTEM_DIR = os.path.join(decky.DECKY_USER_HOME, "flatpak-system")  # never the real one
     plugin = module.Plugin()
     asyncio.get_event_loop().create_task(plugin._main())
 

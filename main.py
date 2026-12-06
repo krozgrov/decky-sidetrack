@@ -33,6 +33,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "playbackRate": 1.0,
     "musicDeveloperToken": "",
     "musicUserToken": "",
+    "widevineEnabled": False,  # user turned on full-length songs (see "Full-length songs" below)
 }
 # Earlier names of the plugin, newest first: settings are imported from the first one found.
 OLD_PLUGIN_FOLDERS = ("decky-sidetrack", "decky-apple-music")
@@ -101,6 +102,133 @@ def _same(a: str, b: str) -> bool:
     return diff == 0
 
 
+# ---------- full-length songs: Widevine for Steam's own browser ----------
+# Apple Music only sends full tracks to a browser with Widevine DRM. Steam's browser
+# (CEF, Chromium 126) has Chrome's Linux Widevine support built in but ships no library.
+# Chromium loads a library named by the hint file <profile>/WidevineCdm/<HINT>, read at
+# browser startup, so Steam needs one restart. We copy the library from a browser the
+# user already has (Flathub Chrome or Brave); nothing is downloaded or redistributed.
+# See docs/DECKY_PLATFORM_NOTES.md section 7.
+FLATPAK_SYSTEM_DIR = "/var/lib/flatpak"
+WIDEVINE_DIR = "WidevineCdm"
+WIDEVINE_HINT = "latest-component-updated-widevine-cdm"
+WIDEVINE_MARKER = ".sidetracks"  # lists the versions SideTracks copied, so we only ever remove our own
+WIDEVINE_LIBRARY = os.path.join("_platform_specific", "linux_x64", "libwidevinecdm.so")
+STEAM_CDM_INTERFACE = "10"  # CDM interface Steam's Chromium 126 loads
+
+
+def _home() -> str:
+    return getattr(decky, "DECKY_USER_HOME", "") or os.path.expanduser("~")
+
+
+def _version_key(version: str) -> tuple[int, ...]:
+    try:
+        return tuple(int(x) for x in version.split("."))
+    except ValueError:
+        return ()
+
+
+def _read_cdm(folder: str) -> dict[str, str] | None:
+    """A usable Widevine folder: manifest with a version, Steam's interface, and the library."""
+    try:
+        with open(os.path.join(folder, "manifest.json"), encoding="utf-8") as f:
+            manifest = json.load(f)
+    except (OSError, ValueError):
+        return None
+    version = str(manifest.get("version", ""))
+    interfaces = [x.strip() for x in str(manifest.get("x-cdm-interface-versions", "")).split(",")]
+    if not _version_key(version) or STEAM_CDM_INTERFACE not in interfaces:
+        return None
+    if not os.path.isfile(os.path.join(folder, WIDEVINE_LIBRARY)):
+        return None
+    return {"version": version, "path": folder}
+
+
+def _steam_profile() -> str | None:
+    """Steam's browser profile (the folder holding `Local State`)."""
+    home = _home()
+    for candidate in (
+        os.path.join(home, ".local", "share", "Steam", "config", "htmlcache"),
+        os.path.join(home, ".steam", "steam", "config", "htmlcache"),
+    ):
+        if os.path.isfile(os.path.join(candidate, "Local State")):
+            return os.path.realpath(candidate)
+    return None
+
+
+def _widevine_sources() -> list[dict[str, str]]:
+    """Widevine libraries already on the Deck, newest first."""
+    home = _home()
+    fixed = [
+        ("Google Chrome", os.path.join(root, "app", "com.google.Chrome", "current", "active", "files", "extra", WIDEVINE_DIR))
+        for root in (FLATPAK_SYSTEM_DIR, os.path.join(home, ".local", "share", "flatpak"))
+    ]
+    # Browsers that download Widevine themselves keep one folder per version in their profile.
+    versioned = [
+        ("Google Chrome", os.path.join(home, ".var", "app", "com.google.Chrome", "config", "google-chrome", WIDEVINE_DIR)),
+        ("Brave", os.path.join(home, ".var", "app", "com.brave.Browser", "config", "BraveSoftware", "Brave-Browser", WIDEVINE_DIR)),
+    ]
+    found = []
+    for name, folder in fixed:
+        cdm = _read_cdm(folder)
+        if cdm:
+            found.append({**cdm, "name": name})
+    for name, parent in versioned:
+        try:
+            children = os.listdir(parent)
+        except OSError:  # missing, or (as in Chrome's Flatpak) an empty marker file
+            continue
+        for child in children:
+            cdm = _read_cdm(os.path.join(parent, child))
+            if cdm:
+                found.append({**cdm, "name": name})
+    return sorted(found, key=lambda c: _version_key(c["version"]), reverse=True)
+
+
+def _copy_tree(src: str, dst: str) -> None:
+    """Copy a folder, keeping file modes (shutil may not be bundled)."""
+    for root, _dirs, files in os.walk(src):
+        target = os.path.join(dst, os.path.relpath(root, src))
+        os.makedirs(target, exist_ok=True)
+        for name in files:
+            source = os.path.join(root, name)
+            dest = os.path.join(target, name)
+            with open(source, "rb") as fin, open(dest, "wb") as fout:
+                while chunk := fin.read(1024 * 1024):
+                    fout.write(chunk)
+            os.chmod(dest, os.stat(source).st_mode & 0o777)
+
+
+def _remove_tree(path: str) -> None:
+    if not os.path.lexists(path):
+        return
+    if os.path.islink(path) or not os.path.isdir(path):
+        os.remove(path)
+        return
+    for root, dirs, files in os.walk(path, topdown=False):
+        for name in files:
+            os.remove(os.path.join(root, name))
+        for name in dirs:
+            p = os.path.join(root, name)
+            os.remove(p) if os.path.islink(p) else os.rmdir(p)
+    os.rmdir(path)
+
+
+def _write_json(path: str, data: Any) -> None:
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f)
+    os.replace(tmp, path)
+
+
+def _read_json(path: str, default: Any) -> Any:
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
 class Plugin:
     settings: dict[str, Any]
     settings_path: str
@@ -139,6 +267,11 @@ class Plugin:
     async def _main(self):
         self._ensure()
         decky.logger.info("SideTracks backend loaded")
+        # Steam's "clear web browser data" removes the Widevine copy: put it back.
+        # It takes effect the next time Steam starts; the UI says so.
+        if self.settings.get("widevineEnabled") and _steam_profile() and not self._installed_widevine():
+            result = self._enable_widevine()
+            decky.logger.info(f"Restored Widevine for full-length songs: {result.get('version') or result.get('error')}")
 
     async def _unload(self):
         await self._stop_pairing()
@@ -315,6 +448,98 @@ class Plugin:
         return reply(200, True)
 
     # ---------- diagnostics ----------
+    # ---------- full-length songs ----------
+    def _installed_widevine(self) -> dict[str, str] | None:
+        """The Widevine library Steam's browser will load at its next start, if any."""
+        profile = _steam_profile()
+        if not profile:
+            return None
+        hint = _read_json(os.path.join(profile, WIDEVINE_DIR, WIDEVINE_HINT), {})
+        path = hint.get("Path") if isinstance(hint, dict) else None
+        if not isinstance(path, str) or os.path.dirname(os.path.realpath(path)) != os.path.join(profile, WIDEVINE_DIR):
+            return None
+        return _read_cdm(path)
+
+    def _enable_widevine(self) -> dict[str, Any]:
+        profile = _steam_profile()
+        if not profile:
+            return {"ok": False, "error": "Steam's browser data wasn't found on this device."}
+        sources = _widevine_sources()
+        if not sources:
+            return {"ok": False, "error": "No Widevine library found. Install Google Chrome from Discover first."}
+        source = sources[0]
+        version = source["version"]
+        folder = os.path.join(profile, WIDEVINE_DIR)
+        dest = os.path.join(folder, version)
+        marker_path = os.path.join(folder, WIDEVINE_MARKER)
+        try:
+            os.makedirs(folder, exist_ok=True)
+            ours = set(_read_json(marker_path, {}).get("versions", []))
+            if not _read_cdm(dest):
+                tmp = os.path.join(folder, f".{version}.tmp")
+                _remove_tree(tmp)
+                _copy_tree(source["path"], tmp)
+                _remove_tree(dest)
+                os.replace(tmp, dest)
+                ours.add(version)
+            _write_json(os.path.join(folder, WIDEVINE_HINT), {"Path": dest})
+            for old in ours - {version}:  # older copies we made
+                _remove_tree(os.path.join(folder, old))
+            _write_json(marker_path, {"versions": sorted(ours & {version})})
+        except OSError as e:
+            decky.logger.error(f"Widevine copy failed: {e}")
+            return {"ok": False, "error": f"Couldn't copy Widevine: {e}"}
+        self.settings["widevineEnabled"] = True
+        self._save()
+        decky.logger.info(f"Widevine {version} from {source['name']} ready for Steam's browser")
+        return {"ok": True, "version": version, "source": source["name"]}
+
+    async def widevine_status(self) -> dict[str, Any]:
+        self._ensure()
+        installed = self._installed_widevine()
+        sources = _widevine_sources()
+        source = sources[0] if sources else None
+        return {
+            "profileFound": _steam_profile() is not None,
+            "enabled": bool(self.settings.get("widevineEnabled")),
+            "installedVersion": installed["version"] if installed else None,
+            "sourceVersion": source["version"] if source else None,
+            "sourceName": source["name"] if source else None,
+            "updateAvailable": bool(
+                installed and source and _version_key(source["version"]) > _version_key(installed["version"])
+            ),
+        }
+
+    async def widevine_enable(self) -> dict[str, Any]:
+        self._ensure()
+        return self._enable_widevine()
+
+    async def widevine_disable(self) -> dict[str, Any]:
+        self._ensure()
+        self.settings["widevineEnabled"] = False
+        self._save()
+        profile = _steam_profile()
+        if not profile:
+            return {"ok": True}
+        folder = os.path.join(profile, WIDEVINE_DIR)
+        marker_path = os.path.join(folder, WIDEVINE_MARKER)
+        ours = set(_read_json(marker_path, {}).get("versions", []))
+        try:
+            hint_path = os.path.join(folder, WIDEVINE_HINT)
+            hint = _read_json(hint_path, {})
+            if isinstance(hint, dict) and os.path.basename(str(hint.get("Path", ""))) in ours:
+                os.remove(hint_path)
+            for version in ours:
+                _remove_tree(os.path.join(folder, version))
+            _remove_tree(marker_path)
+            if os.path.isdir(folder) and not os.listdir(folder):
+                os.rmdir(folder)
+        except OSError as e:
+            decky.logger.error(f"Widevine removal failed: {e}")
+            return {"ok": False, "error": f"Couldn't remove Widevine: {e}"}
+        decky.logger.info("Widevine for Steam's browser turned off")
+        return {"ok": True}
+
     async def get_diagnostics(self) -> dict[str, Any]:
         """Shown in the Settings tab so on-device problems can be reported."""
         import platform

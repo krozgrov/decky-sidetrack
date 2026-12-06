@@ -50,10 +50,12 @@ needs two things:
    `https://krozgrov.github.io/decky-sidetracks/signin/`. You can host the page on any HTTPS site instead and set
    `signinPageUrl` in the plugin's `settings.json`.
 
-**Known limitation:** Apple Music tracks are DRM-protected (Widevine on Linux). Whether the Steam
-client's built-in Chromium can decrypt them depends on the Steam client build. If full tracks fail with a
-playback error, previews and podcasts still work. Reports from different devices and Steam versions
-are welcome in Issues.
+3. **Widevine in Steam's browser.** Full Apple Music tracks are Widevine-encrypted. Steam's browser
+   (CEF, Chromium 126) has Chrome's Linux Widevine support built in but ships no library, so
+   **Settings → Full-length songs** copies the one Flathub Chrome or Brave already has into Steam's
+   browser profile and writes the hint file Chromium reads at startup. One Steam restart follows.
+   Details and the exact paths are in `docs/DECKY_PLATFORM_NOTES.md` section 7. Without it, songs
+   play as 30-second previews; previews and podcasts never need DRM.
 
 Podcasts never need any of this. Podcast episodes are ordinary audio files from each show's public RSS
 feed.
@@ -79,6 +81,7 @@ Quick Access Menu (React, @decky/ui)
 | `src/lib/musickit.ts` | Loads and wraps MusicKit JS |
 | `src/lib/library.ts` | Your Apple Music library (Apple Music API) |
 | `src/components/*` | Quick Access Menu UI |
+| `src/components/FullLengthSongs.tsx` | Settings → Full-length songs (Widevine for Steam's browser) |
 | `tools/generate_developer_token.py` | Makes a MusicKit developer token from your `.p8` key |
 | `tests/` | Backend unit tests and the end-to-end UI harness (`tests/ui`) |
 | `docs/DECKY_PLATFORM_NOTES.md` | Decky and Steam platform rules this plugin follows, with sources |
@@ -101,5 +104,6 @@ pnpm build && pnpm build:harness && pnpm test:ui   # end-to-end harness in Chrom
 
 `src/lib/library.ts` calls the Apple Music API (`api.music.apple.com/v1/me/...`) through Decky's
 `fetchNoCors` with the developer token and the Music User Token: library playlists, albums, artists
-and recently played tracks. Songs play in full through MusicKit when it works on the device,
-otherwise as 30-second previews (`include=catalog` supplies the preview links).
+and recently played tracks. Songs play in full through MusicKit when MusicKit is signed in and
+Steam's browser has Widevine (`fullPlayback()` in `src/components/MusicTab.tsx`), otherwise as
+30-second previews (`include=catalog` supplies the preview links).

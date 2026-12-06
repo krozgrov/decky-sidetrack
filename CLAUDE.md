@@ -19,8 +19,8 @@ GitHub Release with `decky-sidetracks.zip`. Pushing a `vX.Y.Z` tag by hand also 
 ## Decky platform rules
 Read `docs/DECKY_PLATFORM_NOTES.md` before changing networking, the backend or playback.
 In short:
-- `main.py` runs in Decky's frozen PyInstaller Python. It stores data and serves the phone
-  sign-in endpoint (`asyncio`, `socket`, `json`, `os`, `time`, `typing`). Any other import can stop the backend from starting; a dead backend makes
+- `main.py` runs in Decky's frozen PyInstaller Python. It stores data, serves the phone
+  sign-in endpoint and copies Widevine into Steam's browser profile for full-length songs (`asyncio`, `socket`, `json`, `os`, `time`, `typing`). Any other import can stop the backend from starting; a dead backend makes
   every UI call hang. `tests/test_backend.py` enforces an import allowlist.
 - Only names from Decky's `decky` module exist, e.g. `decky.DECKY_PLUGIN_SETTINGS_DIR`.
 - Web requests go through `fetchNoCors` from `@decky/api` (`src/lib/apple.ts`), never Python.
