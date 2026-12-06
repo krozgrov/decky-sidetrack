@@ -20,6 +20,15 @@ If you find SideTracks useful, consider supporting development:
 
 ---
 
+## v0.5.2 – New logo
+
+- **Added**: SideTracks has a logo, and Apple's sign-in window on your phone now shows it.
+- **Added**: A [SideTracks home page](https://krozgrov.github.io/decky-sidetracks/) with download
+  and install links.
+- **Changed**: Shorter sign-in text on the Music tab.
+
+---
+
 ## v0.5.1 – Tidier Settings and album art
 
 - **Changed**: Settings shows **Sign in again with your phone** only when your Apple Music sign-in
@@ -28,14 +37,6 @@ If you find SideTracks useful, consider supporting development:
   Steam now or later.
 - **Fixed**: Now Playing shows album art for full-length songs instead of a grey box.
 - **Fixed**: Album and playlist artwork no longer fails to load for some items.
-- Apple's sign-in window on your phone now shows the SideTracks logo.
-
----
-
-## v0.5.0 – Full-length songs
-
-- **Added**: With an Apple Music subscription, play full-length songs instead of 30-second previews.
-  See [Full-length songs](#full-length-songs).
 
 ---
 
