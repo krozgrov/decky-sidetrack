@@ -57,19 +57,18 @@ as 30-second previews until you turn on full-length songs:
 1. Install **Google Chrome** (or **Brave**) from Discover in Desktop Mode, and open it once. That
    gives your Deck the Widevine library.
 2. Sign in to Apple Music in SideTracks (above). Full songs need an Apple Music subscription.
-3. In SideTracks, open **Settings → Full-length songs** and choose **Enable full-length songs**.
-4. Choose **Restart Steam now**, or just carry on: full songs start the next time Steam or your
-   Deck starts. That first start takes a little longer than usual.
+3. In SideTracks, open **Settings** and turn on **Full-length songs**.
+4. Choose **Restart** when asked, or **Later**: full songs start the next time Steam or your Deck
+   starts. That first start takes a little longer than usual.
 
 SideTracks copies the Widevine library Chrome already downloaded into Steam's browser data. It
-doesn't download anything or change Steam's own files. To undo it, choose **Turn off** in the same
-place. If you clear Steam's web browser data, SideTracks puts the copy back the next time it loads.
+doesn't download anything or change Steam's own files. To undo it, turn the same switch off. If you clear Steam's web browser data, SideTracks puts the copy back the next time it loads.
 
 ## Troubleshooting
 
 - **Nothing loads.** Check that your Deck is online. **Settings → Run diagnostics** shows what's
   working.
-- **Songs still stop at 30 seconds.** Check **Settings → Full-length songs** says **On**, and
+- **Songs still stop at 30 seconds.** Check the **Full-length songs** switch in Settings says **On.**, and
   **Settings → Run diagnostics** shows **Widevine DRM: available** and **MusicKit signed in: yes**.
   After a Steam update, choose **Update Widevine** if it's offered, or update Chrome in Discover.
 - **The QR code expired.** Close it and choose **Sign in with your phone** again.

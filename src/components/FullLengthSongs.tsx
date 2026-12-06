@@ -1,4 +1,4 @@
-import { ButtonItem, PanelSection, PanelSectionRow } from "@decky/ui";
+import { ButtonItem, ConfirmModal, PanelSection, PanelSectionRow, showModal, ToggleField } from "@decky/ui";
 import { toaster } from "@decky/api";
 import { useEffect, useState } from "react";
 import { widevineDisable, widevineEnable, WidevineResult, widevineStatus, WidevineStatus, withTimeout } from "../lib/backend";
@@ -7,22 +7,37 @@ import * as mk from "../lib/musickit";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 declare const SteamClient: any;
 
+const TITLE = "Full-length songs";
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** Steam's own restart (the same as Power → Restart Steam). */
+/**
+ * Steam's own restart (the same as Power → Restart Steam). Decky's "reload" only reloads the
+ * UI; Steam's browser loads Widevine when its browser process starts, so it has to be this.
+ */
 function restartSteam() {
   try {
     SteamClient.User.StartRestart(false);
   } catch {
-    toaster.toast({ title: "Full-length songs", body: "Restart Steam from the power menu to finish." });
+    toaster.toast({ title: TITLE, body: "Restart Steam from the power menu to finish." });
   }
+}
+
+function askToRestart() {
+  showModal(
+    <ConfirmModal
+      strTitle="Restart Steam now?"
+      strDescription="Full-length songs start after Steam restarts."
+      strOKButtonText="Restart"
+      strCancelButtonText="Later"
+      onOK={restartSteam}
+    />,
+  );
 }
 
 /**
  * Settings → Full-length songs. Apple Music sends full tracks only to a browser with Widevine.
- * Steam's browser supports Widevine but has no library, so the backend copies the one Google
- * Chrome or Brave already downloaded into Steam's browser profile. Steam's browser loads it
- * when it starts, so one Steam restart is needed (now, or whenever Steam next starts).
+ * Steam's browser supports it but has no library, so the backend copies the one Google Chrome
+ * or Brave already has into Steam's browser profile (see main.py, widevine_*).
  */
 export function FullLengthSongs() {
   const [status, setStatus] = useState<WidevineStatus | null>(null);
@@ -33,7 +48,6 @@ export function FullLengthSongs() {
   const refresh = async () => {
     try {
       setStatus(await withTimeout(widevineStatus(), 10000, "Plugin backend"));
-      setError(null);
     } catch (e) {
       setError(errText(e));
     }
@@ -44,11 +58,12 @@ export function FullLengthSongs() {
     void mk.widevineAvailable().then(setLoaded);
   }, []);
 
-  const run = async (action: () => Promise<WidevineResult>, done: string) => {
+  const run = async (action: () => Promise<WidevineResult>, after: () => void) => {
     setBusy(true);
+    setError(null);
     try {
       const r = await withTimeout(action(), 60000, "Plugin backend");
-      if (r.ok) toaster.toast({ title: "Full-length songs", body: done });
+      if (r.ok) after();
       else setError(r.error ?? "Something went wrong.");
     } catch (e) {
       setError(errText(e));
@@ -58,52 +73,51 @@ export function FullLengthSongs() {
     }
   };
 
-  const enable = () => run(widevineEnable, "Ready. Full songs start after Steam restarts.");
-  const disable = () => run(widevineDisable, "Turned off. Steam stops using it after a restart.");
-
-  let message: string;
-  const buttons: { label: string; onClick: () => void; description?: string }[] = [];
+  const on = !!status?.installedVersion;
+  let description: string;
+  let disabled = busy;
   if (!status) {
-    message = error ? "" : "Checking…";
+    description = "Checking…";
+    disabled = true;
   } else if (!status.profileFound) {
-    message = "Steam's browser data wasn't found on this device, so full-length songs can't be turned on.";
-  } else if (status.installedVersion && loaded) {
-    message = `✅ On. Steam's browser uses Widevine ${status.installedVersion}.`;
-    if (status.updateAvailable) {
-      buttons.push({
-        label: "Update Widevine",
-        onClick: enable,
-        description: `${status.sourceName} has ${status.sourceVersion}. Takes effect after Steam restarts.`,
-      });
-    }
-    buttons.push({ label: "Turn off", onClick: disable });
-  } else if (status.installedVersion) {
-    message =
-      "Ready. Full songs start after Steam restarts, now or the next time Steam or your Deck starts. " +
-      "That first start takes a little longer than usual.";
-    buttons.push({ label: "Restart Steam now", onClick: restartSteam });
-    buttons.push({ label: "Turn off", onClick: disable });
+    description = "Not available on this device.";
+    disabled = true;
+  } else if (on) {
+    description = loaded ? "On." : "Turns on after Steam restarts.";
   } else if (loaded) {
-    message = "Turned off. Steam's browser stops using Widevine after Steam restarts.";
+    description = "Off after Steam restarts.";
   } else if (status.sourceVersion) {
-    message =
-      `Songs play as 30-second previews because Steam's browser has no Widevine, which Apple Music needs for ` +
-      `full tracks. SideTracks can copy the Widevine library ${status.sourceName} already has into Steam's ` +
-      `browser. Steam restarts once.`;
-    buttons.push({ label: "Enable full-length songs", onClick: enable });
+    description = `Uses the Widevine library from ${status.sourceName}.`;
   } else {
-    message =
-      "Songs play as 30-second previews because Steam's browser has no Widevine, which Apple Music needs for full " +
-      "tracks. Install Google Chrome from Discover in Desktop Mode, then come back here to turn on full-length songs.";
+    description = "Install Google Chrome from Discover first.";
+    disabled = true;
   }
 
   return (
-    <PanelSection title="Full-length songs">
-      {message ? (
+    <PanelSection title={TITLE}>
+      <PanelSectionRow>
+        <ToggleField
+          label={TITLE}
+          description={description}
+          checked={on}
+          disabled={disabled}
+          onChange={(value: boolean) =>
+            value
+              ? run(widevineEnable, askToRestart)
+              : run(widevineDisable, () => toaster.toast({ title: TITLE, body: "Off after Steam restarts." }))
+          }
+        />
+      </PanelSectionRow>
+      {on && status?.updateAvailable ? (
         <PanelSectionRow>
-          <div style={{ fontSize: 12, lineHeight: 1.5 }} data-testid="widevine-status">
-            {message}
-          </div>
+          <ButtonItem
+            layout="below"
+            disabled={busy}
+            onClick={() => run(widevineEnable, askToRestart)}
+            description={`${status.sourceName} has a newer version (${status.sourceVersion}).`}
+          >
+            Update Widevine
+          </ButtonItem>
         </PanelSectionRow>
       ) : null}
       {error ? (
@@ -111,16 +125,6 @@ export function FullLengthSongs() {
           <div style={{ color: "#ff6b6b", fontSize: 12, wordBreak: "break-word" }}>{error}</div>
         </PanelSectionRow>
       ) : null}
-      {buttons.map((b) => (
-        <PanelSectionRow key={b.label}>
-          <ButtonItem layout="below" disabled={busy} onClick={b.onClick} description={b.description}>
-            {b.label}
-          </ButtonItem>
-        </PanelSectionRow>
-      ))}
-      <PanelSectionRow>
-        <div style={{ fontSize: 11, opacity: 0.6 }}>Needs an Apple Music subscription and sign-in.</div>
-      </PanelSectionRow>
     </PanelSection>
   );
 }

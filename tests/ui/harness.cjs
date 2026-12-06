@@ -62,6 +62,9 @@ function fixtureFor(url, headers = {}) {
       return json("am-playlist-tracks.json");
     }
     if (u.pathname === "/v1/me/recent/played/tracks") return json("am-recent.json");
+    if (u.pathname === "/v1/me/storefront") {
+      return { status: 200, contentType: "application/json", body: JSON.stringify({ data: [{ id: "us", type: "storefronts" }] }) };
+    }
     return null;
   }
   if (u.host === "itunes.apple.com" && u.pathname === "/search") {
@@ -318,9 +321,14 @@ const scenarios = {
     const ctx = await startPlugin(browser, {
       settings: { musicDeveloperToken: FAKE_DEV_TOKEN, musicUserToken: "fake-music-user-token" },
     });
+    // Settings: a valid sign-in offers only Sign out, not another sign-in.
+    await tab(ctx.page, "Settings");
+    await ctx.page.getByTestId("signin-status").filter({ hasText: "Signed in to Apple Music" }).waitFor();
+    await ctx.page.getByRole("button", { name: "Sign out" }).waitFor();
+    await ctx.page.waitForTimeout(300); // let the sign-in check answer
+    if (await ctx.page.getByRole("button", { name: /Sign in/ }).count()) throw new Error("sign-in offered while signed in");
     await tab(ctx.page, "Music");
-    // No Widevine in the harness browser: Your Library points to the setting that turns on full songs.
-    await ctx.page.getByRole("button", { name: "Enable full-length songs…" }).waitFor();
+    if (await ctx.page.getByText(/Enable full-length songs/).count()) throw new Error("full-length setting shown in Music");
     await ctx.page.getByRole("button", { name: "Playlists" }).click();
     await ctx.page.getByText("Songs for the long drive").waitFor();
     await ctx.page.getByText("Road Trip").click();
@@ -328,6 +336,8 @@ const scenarios = {
     await ctx.page.locator('section[data-panel="Now Playing"]').getByText("Highway Song").waitFor();
     await waitForPlayback(ctx.page); // no MusicKit or Widevine here, so the preview plays
     if (!ctx.hits.direct.some((u) => u.includes("preview-901"))) throw new Error("library preview not requested");
+    const nowPlaying = await ctx.page.locator('section[data-panel="Now Playing"]').innerHTML();
+    if (/\{[whcf]\}/.test(nowPlaying)) throw new Error("Now Playing artwork still has Apple's {w}x{h} template");
     await ctx.page.getByRole("button", { name: "← Back" }).click();
     await ctx.page.getByRole("button", { name: "← Back" }).click();
     await ctx.page.getByRole("button", { name: "Recently Played" }).click();
@@ -343,6 +353,9 @@ const scenarios = {
     await tab(ctx.page, "Music");
     await ctx.page.getByRole("button", { name: "Albums" }).click();
     await ctx.page.getByText("Your Apple Music sign-in has expired. Sign in again in Settings.").waitFor();
+    await tab(ctx.page, "Settings");
+    await ctx.page.getByTestId("signin-status").filter({ hasText: "has expired" }).waitFor();
+    await ctx.page.getByRole("button", { name: "Sign in again with your phone" }).waitFor();
     ctx.problems = ctx.problems.filter((p) => !/MusicKit|musickit|net::ERR_FAILED|status of 401/.test(p));
     return ctx;
   },
@@ -416,24 +429,28 @@ const scenarios = {
     return ctx;
   },
 
-  async "full-length songs: copy Brave's Widevine into Steam's browser, restart, turn off"(browser) {
+  async "full-length songs: toggle on copies Brave's Widevine and offers a Steam restart; off removes it"(browser) {
     const ctx = await startPlugin(browser, { widevine: "source" });
     await ctx.page.evaluate(() => {
       window.SteamClient = { User: { StartRestart: () => (window.__steamRestarted = true) } };
     });
     await tab(ctx.page, "Settings");
-    await ctx.page.getByText(/copy the Widevine library Brave already has/).waitFor();
-    await ctx.page.getByRole("button", { name: "Enable full-length songs" }).click();
-    await ctx.page.getByText(/Full songs start after Steam restarts, now or the next time/).waitFor();
+    const toggle = ctx.page.getByRole("checkbox", { name: "Full-length songs" });
+    await ctx.page.getByText("Uses the Widevine library from Brave.").waitFor();
+    await toggle.click(); // controlled toggle: it turns on once the backend answers
+    const dialog = ctx.page.getByRole("dialog");
+    await dialog.getByText("Restart Steam now?").waitFor();
+    await dialog.getByRole("button", { name: "Restart" }).click();
+    if (!(await ctx.page.evaluate(() => window.__steamRestarted))) throw new Error("Steam restart not requested");
+    await ctx.page.getByText("Turns on after Steam restarts.").waitFor();
+    if (!(await toggle.isChecked())) throw new Error("toggle not on after enabling");
     const hint = ctx.backend.widevineHint();
     if (!hint || !hint.Path.endsWith(path.join("WidevineCdm", "4.10.3112.0"))) {
       throw new Error(`hint file wrong: ${JSON.stringify(hint)}`);
     }
     if (!ctx.backend.settingsFile().widevineEnabled) throw new Error("widevineEnabled not saved");
-    await ctx.page.getByRole("button", { name: "Restart Steam now" }).click();
-    if (!(await ctx.page.evaluate(() => window.__steamRestarted))) throw new Error("Steam restart not requested");
-    await ctx.page.getByRole("button", { name: "Turn off" }).click();
-    await ctx.page.getByRole("button", { name: "Enable full-length songs" }).waitFor();
+    await toggle.click();
+    await ctx.page.getByText("Uses the Widevine library from Brave.").waitFor();
     if (ctx.backend.widevineHint()) throw new Error("hint file left behind after turning off");
     return ctx;
   },
@@ -441,9 +458,9 @@ const scenarios = {
   async "full-length songs: no Widevine library on the Deck says how to get one"(browser) {
     const ctx = await startPlugin(browser, { widevine: "profile" });
     await tab(ctx.page, "Settings");
-    await ctx.page.getByText(/Install Google Chrome from Discover/).waitFor();
-    if (await ctx.page.getByRole("button", { name: "Enable full-length songs" }).count()) {
-      throw new Error("enable button shown with no Widevine library to copy");
+    await ctx.page.getByText("Install Google Chrome from Discover first.").waitFor();
+    if (!(await ctx.page.getByRole("checkbox", { name: "Full-length songs" }).isDisabled())) {
+      throw new Error("toggle enabled with no Widevine library to copy");
     }
     return ctx;
   },

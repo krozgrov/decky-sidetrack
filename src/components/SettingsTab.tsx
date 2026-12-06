@@ -13,6 +13,7 @@ import {
   startPhoneSignin,
   withTimeout,
 } from "../lib/backend";
+import { checkSignIn } from "../lib/library";
 import { FullLengthSongs } from "./FullLengthSongs";
 import { PhoneSigninModal } from "./PhoneSignin";
 import * as mk from "../lib/musickit";
@@ -66,6 +67,21 @@ export function SettingsTab() {
         setS(DEFAULTS);
       });
   }, []);
+
+  // Offer "Sign in again" only when Apple actually refuses the saved sign-in.
+  const [expired, setExpired] = useState(false);
+  useEffect(() => {
+    setExpired(false);
+    const dev = developerToken(s?.musicDeveloperToken);
+    if (!dev || !userToken.trim()) return;
+    let live = true;
+    void checkSignIn({ developerToken: dev, userToken: userToken.trim() }).then((r) => {
+      if (live) setExpired(r === "expired");
+    });
+    return () => {
+      live = false;
+    };
+  }, [s?.musicDeveloperToken, userToken]);
 
   const runDiagnostics = async () => {
     setDiagBusy(true);
@@ -168,27 +184,28 @@ export function SettingsTab() {
         </PanelSectionRow>
       </PanelSection>
       <PanelSection title="Apple Music account">
+        {signedIn ? null : (
+          <PanelSectionRow>
+            <div style={{ fontSize: 12, opacity: 0.75 }}>Sign in to see your playlists, albums and artists.</div>
+          </PanelSectionRow>
+        )}
         <PanelSectionRow>
-          <div style={{ fontSize: 12, opacity: 0.75 }}>
-            Optional. Sign in to see your playlists, albums and artists, and to play full-length songs (see below).
-            Podcasts and song previews work without an account.
+          <div style={{ fontSize: 12, color: expired ? "#ff6b6b" : undefined }} data-testid="signin-status">
+            {!signedIn ? "Not signed in" : expired ? "Your Apple Music sign-in has expired." : "✅ Signed in to Apple Music"}
           </div>
         </PanelSectionRow>
-        <PanelSectionRow>
-          <div style={{ fontSize: 12 }} data-testid="signin-status">
-            {signedIn ? "✅ Signed in to Apple Music" : "Not signed in"}
-          </div>
-        </PanelSectionRow>
-        <PanelSectionRow>
-          <ButtonItem
-            layout="below"
-            disabled={busy || !dev}
-            onClick={signInWithPhone}
-            description={dev ? "Shows a QR code to scan with your phone." : "Apple Music sign-in isn't available in this build."}
-          >
-            {busy ? "Starting…" : signedIn ? "Sign in again with your phone" : "Sign in with your phone"}
-          </ButtonItem>
-        </PanelSectionRow>
+        {!signedIn || expired ? (
+          <PanelSectionRow>
+            <ButtonItem
+              layout="below"
+              disabled={busy || !dev}
+              onClick={signInWithPhone}
+              description={dev ? "Shows a QR code to scan with your phone." : "Apple Music sign-in isn't available in this build."}
+            >
+              {busy ? "Starting…" : expired ? "Sign in again with your phone" : "Sign in with your phone"}
+            </ButtonItem>
+          </PanelSectionRow>
+        ) : null}
         {signedIn ? (
           <PanelSectionRow>
             <ButtonItem layout="below" onClick={disconnect}>

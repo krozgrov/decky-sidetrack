@@ -29,6 +29,15 @@ const DFL = {
     return { Close, ClosedPromise: Promise.resolve() };
   },
   ModalRoot: ({ children }) => h("div", { role: "dialog" }, children),
+  ConfirmModal: ({ strTitle, strDescription, strOKButtonText = "OK", strCancelButtonText = "Cancel", onOK, onCancel, closeModal }) =>
+    h("div", { role: "dialog" }, h("h3", null, strTitle), h("p", null, strDescription),
+      h("button", { onClick: () => { onOK?.(); closeModal?.(); } }, strOKButtonText),
+      h("button", { onClick: () => { onCancel?.(); closeModal?.(); } }, strCancelButtonText)),
+  ToggleField: ({ label, description, checked, disabled, onChange }) =>
+    h("label", null,
+      h("input", { type: "checkbox", "aria-label": label, checked: !!checked, disabled,
+        onChange: (e) => onChange?.(e.target.checked) }),
+      label, description ? h("small", null, description) : null),
   staticClasses: { Title: "title" },
   PanelSection: ({ title, children }) =>
     h("section", { "data-panel": title ?? "" }, title ? h("h2", null, title) : null, children),

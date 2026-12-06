@@ -9,6 +9,8 @@
  * this path is EXPERIMENTAL. 30-second previews never need any of this.
  */
 
+import { formatArtwork } from "./artwork";
+
 /* eslint-disable @typescript-eslint/no-explicit-any */
 declare global {
   interface Window {
@@ -88,10 +90,6 @@ export interface CatalogItem {
   artwork: string;
 }
 
-function artworkUrl(art: any, size = 300): string {
-  return art?.url ? art.url.replace("{w}", String(size)).replace("{h}", String(size)) : "";
-}
-
 export async function search(term: string, limit = 10): Promise<CatalogItem[]> {
   if (!instance) throw new Error("MusicKit is not configured");
   const storefront = instance.storefrontId || "us";
@@ -110,7 +108,7 @@ export async function search(term: string, limit = 10): Promise<CatalogItem[]> {
         kind,
         title: a.name ?? "",
         subtitle: a.artistName ?? a.curatorName ?? a.editorialNotes?.short ?? "",
-        artwork: artworkUrl(a.artwork),
+        artwork: formatArtwork(a.artwork),
       });
     }
   }

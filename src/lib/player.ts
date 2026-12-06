@@ -4,6 +4,7 @@
  * while a game runs.
  */
 import { getExternalResourceURL } from "@decky/api";
+import { formatArtwork } from "./artwork";
 import { saveProgress, setSetting } from "./backend";
 import * as mk from "./musickit";
 
@@ -146,7 +147,8 @@ class Player {
           id: item.id,
           title: item.title,
           subtitle: item.artistName ?? "",
-          artwork: item.artworkURL ?? this.state.track.artwork,
+          // MusicKit gives Apple's template (…/{w}x{h}bb.jpg): fill it in, or the image 404s.
+          artwork: formatArtwork(item.artwork ?? item.artworkURL) || this.state.track.artwork,
         },
       });
     });
