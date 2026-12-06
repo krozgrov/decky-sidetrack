@@ -6,6 +6,7 @@ import { MusicTab } from "./components/MusicTab";
 import { NowPlaying } from "./components/NowPlaying";
 import { PodcastsTab } from "./components/PodcastsTab";
 import { initMusicKitFromSettings, SettingsTab } from "./components/SettingsTab";
+import * as mk from "./lib/musickit";
 import { getSettings, setCountry } from "./lib/backend";
 import { player } from "./lib/player";
 
@@ -69,6 +70,8 @@ function Content() {
 
 export default definePlugin(() => {
   // Restore volume / speed and, if configured, warm up MusicKit in the background.
+  // Also check once whether Steam's browser has Widevine (full-length songs).
+  void mk.widevineAvailable();
   getSettings()
     .then((s) => {
       setCountry(s.country);

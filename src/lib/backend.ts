@@ -51,6 +51,7 @@ export interface Settings {
   playbackRate: number;
   musicDeveloperToken: string;
   musicUserToken: string;
+  widevineEnabled: boolean;
 }
 
 export const getSettings = callable<[], Settings>("get_settings");
@@ -109,6 +110,29 @@ export function phoneSigninUrl(pageUrl: string, s: PhoneSignin, developerToken: 
 }
 
 export const getDiagnostics = callable<[], Diagnostics>("get_diagnostics");
+
+/** Full-length songs: a Widevine library copied into Steam's browser profile (see main.py). */
+export interface WidevineStatus {
+  profileFound: boolean;
+  enabled: boolean;
+  /** The copy Steam's browser loads at its next start. */
+  installedVersion: string | null;
+  /** The newest Widevine library found on the Deck (Flathub Chrome or Brave). */
+  sourceVersion: string | null;
+  sourceName: string | null;
+  updateAvailable: boolean;
+}
+
+export interface WidevineResult {
+  ok: boolean;
+  version?: string;
+  source?: string;
+  error?: string;
+}
+
+export const widevineStatus = callable<[], WidevineStatus>("widevine_status");
+export const widevineEnable = callable<[], WidevineResult>("widevine_enable");
+export const widevineDisable = callable<[], WidevineResult>("widevine_disable");
 
 /** Reject if the backend doesn't answer, so the UI never waits forever. */
 export function withTimeout<T>(p: Promise<T>, ms = 10000, what = "Backend"): Promise<T> {

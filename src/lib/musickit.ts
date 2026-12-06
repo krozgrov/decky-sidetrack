@@ -150,6 +150,24 @@ async function widevineSupport(): Promise<string> {
   return "not available";
 }
 
+let widevineCheck: Promise<boolean> | null = null;
+let widevineKnown: boolean | null = null;
+
+/**
+ * Whether Steam's browser has Widevine. It only changes when Steam restarts, so it is
+ * checked once per session (started at plugin load, see index.tsx).
+ */
+export function widevineAvailable(): Promise<boolean> {
+  widevineCheck ??= widevineSupport()
+    .then((s) => s.startsWith("available"))
+    .catch(() => false)
+    .then((ok) => (widevineKnown = ok));
+  return widevineCheck;
+}
+
+/** Synchronous view of widevineAvailable(): false until the check has finished. */
+export const hasWidevine = (): boolean => widevineKnown === true;
+
 /** What full-length playback depends on, for Settings → Diagnostics. */
 export async function playbackCheck(): Promise<PlaybackCheck> {
   const version = window.MusicKit?.version ? ` ${window.MusicKit.version}` : "";

@@ -82,9 +82,26 @@ function fixtureFor(url, headers = {}) {
   return null;
 }
 
+/** Steam's browser profile and, optionally, a Widevine library from Brave, in a throwaway home. */
+function fakeHome(widevine) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "decky-home-"));
+  if (widevine === "none") return home;
+  const profile = path.join(home, ".local/share/Steam/config/htmlcache");
+  fs.mkdirSync(profile, { recursive: true });
+  fs.writeFileSync(path.join(profile, "Local State"), "{}");
+  if (widevine === "source") {
+    const cdm = path.join(home, ".var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser/WidevineCdm/4.10.3112.0");
+    fs.mkdirSync(path.join(cdm, "_platform_specific/linux_x64"), { recursive: true });
+    fs.writeFileSync(path.join(cdm, "manifest.json"), JSON.stringify({ version: "4.10.3112.0", "x-cdm-interface-versions": "10" }));
+    fs.writeFileSync(path.join(cdm, "_platform_specific/linux_x64/libwidevinecdm.so"), "fake");
+  }
+  return home;
+}
+
 class Backend {
-  constructor({ dead = false, settings = null } = {}) {
+  constructor({ dead = false, settings = null, widevine = "none" } = {}) {
     this.dead = dead;
+    this.home = fakeHome(widevine);
     this.settingsDir = fs.mkdtempSync(path.join(os.tmpdir(), "decky-settings-"));
     if (settings) fs.writeFileSync(path.join(this.settingsDir, "settings.json"), JSON.stringify(settings));
     this.pending = new Map();
@@ -92,7 +109,7 @@ class Backend {
     this.log = "";
     if (dead) return; // like a backend that crashed on import: calls never answer
     this.proc = spawn("python3", [path.join(__dirname, "py_bridge.py")], {
-      env: { ...process.env, HARNESS_SETTINGS_DIR: this.settingsDir },
+      env: { ...process.env, HARNESS_SETTINGS_DIR: this.settingsDir, HARNESS_HOME: this.home },
     });
     let buf = "";
     this.proc.stdout.on("data", (d) => {
@@ -119,6 +136,10 @@ class Backend {
       this.proc.stdin.write(JSON.stringify({ id, method, args }) + "\n");
     });
   }
+  widevineHint() {
+    const f = path.join(this.home, ".local/share/Steam/config/htmlcache/WidevineCdm/latest-component-updated-widevine-cdm");
+    return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : null;
+  }
   settingsFile() {
     const f = path.join(this.settingsDir, "settings.json");
     return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : {};
@@ -128,8 +149,8 @@ class Backend {
   }
 }
 
-async function startPlugin(browser, { dead = false, blockDirectMedia = false, settings = null } = {}) {
-  const backend = new Backend({ dead, settings });
+async function startPlugin(browser, { dead = false, blockDirectMedia = false, settings = null, widevine = "none" } = {}) {
+  const backend = new Backend({ dead, settings, widevine });
   const page = await browser.newPage();
   const problems = [];
   const hits = { proxy: [], direct: [] };
@@ -303,7 +324,8 @@ const scenarios = {
     await ctx.page.getByText("Road Trip").click();
     await ctx.page.getByText("Highway Song").click();
     await ctx.page.locator('section[data-panel="Now Playing"]').getByText("Highway Song").waitFor();
-    await waitForPlayback(ctx.page); // MusicKit can't load here, so the preview plays
+    await waitForPlayback(ctx.page); // no MusicKit or Widevine here, so the preview plays
+    await ctx.page.getByRole("button", { name: "Enable full-length songs…" }).waitFor();
     if (!ctx.hits.direct.some((u) => u.includes("preview-901"))) throw new Error("library preview not requested");
     await ctx.page.getByRole("button", { name: "← Back" }).click();
     await ctx.page.getByRole("button", { name: "← Back" }).click();
@@ -390,6 +412,38 @@ const scenarios = {
     await phone.close();
     if (ctx.backend.settingsFile().musicUserToken) throw new Error("forged token was saved");
     await ctx.page.getByTestId("signin-countdown").waitFor(); // still waiting for the real phone
+    return ctx;
+  },
+
+  async "full-length songs: copy Brave's Widevine into Steam's browser, restart, turn off"(browser) {
+    const ctx = await startPlugin(browser, { widevine: "source" });
+    await ctx.page.evaluate(() => {
+      window.SteamClient = { User: { StartRestart: () => (window.__steamRestarted = true) } };
+    });
+    await tab(ctx.page, "Settings");
+    await ctx.page.getByText(/copy the Widevine library Brave already has/).waitFor();
+    await ctx.page.getByRole("button", { name: "Enable full-length songs" }).click();
+    await ctx.page.getByText(/Full songs start after Steam restarts, now or the next time/).waitFor();
+    const hint = ctx.backend.widevineHint();
+    if (!hint || !hint.Path.endsWith(path.join("WidevineCdm", "4.10.3112.0"))) {
+      throw new Error(`hint file wrong: ${JSON.stringify(hint)}`);
+    }
+    if (!ctx.backend.settingsFile().widevineEnabled) throw new Error("widevineEnabled not saved");
+    await ctx.page.getByRole("button", { name: "Restart Steam now" }).click();
+    if (!(await ctx.page.evaluate(() => window.__steamRestarted))) throw new Error("Steam restart not requested");
+    await ctx.page.getByRole("button", { name: "Turn off" }).click();
+    await ctx.page.getByRole("button", { name: "Enable full-length songs" }).waitFor();
+    if (ctx.backend.widevineHint()) throw new Error("hint file left behind after turning off");
+    return ctx;
+  },
+
+  async "full-length songs: no Widevine library on the Deck says how to get one"(browser) {
+    const ctx = await startPlugin(browser, { widevine: "profile" });
+    await tab(ctx.page, "Settings");
+    await ctx.page.getByText(/Install Google Chrome from Discover/).waitFor();
+    if (await ctx.page.getByRole("button", { name: "Enable full-length songs" }).count()) {
+      throw new Error("enable button shown with no Widevine library to copy");
+    }
     return ctx;
   },
 

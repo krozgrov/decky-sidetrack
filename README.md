@@ -18,6 +18,7 @@ installed.
 - Play 30-second previews of any song, or of today's Top Songs. No account needed.
 - Sign in with your Apple Music account to browse **your playlists, albums, artists and recently
   played** songs (see "Signing in" below)
+- With an Apple Music subscription, turn on **full-length songs** (see below)
 
 Audio keeps playing when you close the menu or switch games, and it mixes with your game's sound.
 Use the Now Playing controls at the top of SideTracks to pause, skip, seek and change the volume.
@@ -47,13 +48,30 @@ To see your own library, open **Settings** in SideTracks and choose **Sign in wi
 The QR code only works for 5 minutes, and only once. Your sign-in goes straight from your phone to
 your Deck over your home network.
 
-Full-length songs need an Apple Music subscription. If a song can't play in full on your device,
-SideTracks plays its 30-second preview instead.
+## Full-length songs
+
+Apple Music only sends full songs to a browser with Widevine, the copy protection Netflix and
+Spotify also use. Steam's built-in browser supports Widevine but doesn't come with it, so songs play
+as 30-second previews until you turn on full-length songs:
+
+1. Install **Google Chrome** (or **Brave**) from Discover in Desktop Mode, and open it once. That
+   gives your Deck the Widevine library.
+2. Sign in to Apple Music in SideTracks (above). Full songs need an Apple Music subscription.
+3. In SideTracks, open **Settings → Full-length songs** and choose **Enable full-length songs**.
+4. Choose **Restart Steam now**, or just carry on: full songs start the next time Steam or your
+   Deck starts. That first start takes a little longer than usual.
+
+SideTracks copies the Widevine library Chrome already downloaded into Steam's browser data. It
+doesn't download anything or change Steam's own files. To undo it, choose **Turn off** in the same
+place. If you clear Steam's web browser data, SideTracks puts the copy back the next time it loads.
 
 ## Troubleshooting
 
 - **Nothing loads.** Check that your Deck is online. **Settings → Run diagnostics** shows what's
   working.
+- **Songs still stop at 30 seconds.** Check **Settings → Full-length songs** says **On**, and
+  **Settings → Run diagnostics** shows **Widevine DRM: available** and **MusicKit signed in: yes**.
+  After a Steam update, choose **Update Widevine** if it's offered, or update Chrome in Discover.
 - **The QR code expired.** Close it and choose **Sign in with your phone** again.
 - **Your phone says it can't reach your Deck.** Make sure both are on the same Wi-Fi network (not a
   guest network).

@@ -13,6 +13,7 @@ import {
   startPhoneSignin,
   withTimeout,
 } from "../lib/backend";
+import { FullLengthSongs } from "./FullLengthSongs";
 import { PhoneSigninModal } from "./PhoneSignin";
 import * as mk from "../lib/musickit";
 import { developerToken } from "../lib/token";
@@ -25,6 +26,7 @@ const DEFAULTS: Settings = {
   playbackRate: 1,
   musicDeveloperToken: "",
   musicUserToken: "",
+  widevineEnabled: false,
 };
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -168,8 +170,8 @@ export function SettingsTab() {
       <PanelSection title="Apple Music account">
         <PanelSectionRow>
           <div style={{ fontSize: 12, opacity: 0.75 }}>
-            Optional. Sign in to see your playlists, albums and artists. Podcasts and song previews work without
-            an account.
+            Optional. Sign in to see your playlists, albums and artists, and to play full-length songs (see below).
+            Podcasts and song previews work without an account.
           </div>
         </PanelSectionRow>
         <PanelSectionRow>
@@ -195,6 +197,7 @@ export function SettingsTab() {
           </PanelSectionRow>
         ) : null}
       </PanelSection>
+      <FullLengthSongs />
       <PanelSection title="Diagnostics">
         <PanelSectionRow>
           <ButtonItem layout="below" disabled={diagBusy} onClick={runDiagnostics}>

@@ -25,7 +25,8 @@ in `pyinstaller.spec` (`logging.handlers`, `sqlite3`, `http.server`, `socketserv
   the socket forever, so every `callable()` hangs. Always wrap calls in a timeout.
 - Third-party Python packages must be vendored in `py_modules/` (added to `sys.path`).
 
-**This plugin's rule:** `main.py` stores data and runs the short-lived phone sign-in endpoint,
+**This plugin's rule:** `main.py` stores data, runs the short-lived phone sign-in endpoint and copies
+the Widevine library for full-length songs (section 7),
 using only `asyncio`, `socket`, `json`, `os`, `time`, `typing` (and `sys`/`platform` for
 diagnostics). Decky's own event loop is asyncio, which depends on `socket`, so both are always
 bundled. No `http.server`, `hmac` or `secrets`. `tests/test_backend.py` enforces the allowlist.
@@ -75,9 +76,30 @@ every Apple request (`src/lib/apple.ts`).
   `Navigation.NavigateToExternalWeb(url)`, not `window.open`. MusicKit's `authorize()`
   relies on a popup that reports back to its opener, so signing in to Apple Music from
   Game Mode is not expected to work. The plugin uses a phone sign-in instead (section 7a).
-- **DRM:** full Apple Music tracks need Widevine in the Steam client's Chromium build.
-  Unverified, so full playback is experimental. 30-second previews and podcasts are
-  plain audio files and need neither an account nor DRM.
+- **DRM:** full Apple Music tracks need Widevine. Confirmed on a Deck (December 2026):
+  - Steam's browser (`~/.local/share/Steam/steamrt64/libcef.so`, Chromium 126) contains Chrome's
+    Linux Widevine code (`chrome/common/media/cdm_registration.cc`, "Registering hinted
+    Widevine") but no `libwidevinecdm.so`, so `requestMediaKeySystemAccess("com.widevine.alpha")`
+    fails and MusicKit plays 30-second previews.
+  - Its profile is `~/.local/share/Steam/config/htmlcache` (the folder with `Local State`;
+    Steam passes it as `-cachedir`). Chromium reads `<profile>/WidevineCdm/latest-component-updated-widevine-cdm`
+    (JSON `{"Path": "<profile>/WidevineCdm/<version>"}`) **at browser startup**. The hint must be
+    inside `WidevineCdm`; in the profile root it is ignored, and a path outside
+    `<profile>/WidevineCdm` isn't trusted.
+  - The library comes from a browser the user already has: Flathub Chrome bundles it at
+    `/var/lib/flatpak/app/com.google.Chrome/current/active/files/extra/WidevineCdm` (4.10.3112.0,
+    CDM interface 10, which Chromium 126 loads). Chrome's own profile only has an empty
+    `WidevineCdm` file. Brave downloads versions into its profile's `WidevineCdm/<version>`.
+  - With the copy and the hint in place, Steam restarted (the first start is slower), Diagnostics
+    reports Widevine available and Apple Music plays full tracks through MusicKit. No sandbox flags
+    were needed.
+  - Linux has no Widevine VMP check, so no signing is involved. A Steam update that moves to a
+    Chromium needing a newer CDM interface would show "not available" again until a newer
+    library is copied (Settings offers **Update Widevine**).
+  - `main.py` does the copy with `os` only (`widevine_*` methods), records what it copied in
+    `WidevineCdm/.sidetracks` and only ever removes its own copies.
+
+  30-second previews and podcasts are plain audio files and need neither an account nor DRM.
 
 ## 7a. Phone sign-in (QR code)
 
