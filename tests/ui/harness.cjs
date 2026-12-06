@@ -319,13 +319,14 @@ const scenarios = {
       settings: { musicDeveloperToken: FAKE_DEV_TOKEN, musicUserToken: "fake-music-user-token" },
     });
     await tab(ctx.page, "Music");
+    // No Widevine in the harness browser: Your Library points to the setting that turns on full songs.
+    await ctx.page.getByRole("button", { name: "Enable full-length songs…" }).waitFor();
     await ctx.page.getByRole("button", { name: "Playlists" }).click();
     await ctx.page.getByText("Songs for the long drive").waitFor();
     await ctx.page.getByText("Road Trip").click();
     await ctx.page.getByText("Highway Song").click();
     await ctx.page.locator('section[data-panel="Now Playing"]').getByText("Highway Song").waitFor();
     await waitForPlayback(ctx.page); // no MusicKit or Widevine here, so the preview plays
-    await ctx.page.getByRole("button", { name: "Enable full-length songs…" }).waitFor();
     if (!ctx.hits.direct.some((u) => u.includes("preview-901"))) throw new Error("library preview not requested");
     await ctx.page.getByRole("button", { name: "← Back" }).click();
     await ctx.page.getByRole("button", { name: "← Back" }).click();
