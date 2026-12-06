@@ -200,17 +200,6 @@ export function MusicTab({ onOpenSettings }: { onOpenSettings: () => void }) {
       <PanelSection title="Your Library">
         {tokens ? (
           <>
-            {fullPlayback() ? null : (
-              <PanelSectionRow>
-                <ButtonItem
-                  layout="below"
-                  onClick={onOpenSettings}
-                  description="Songs play as 30-second previews until full-length songs are turned on."
-                >
-                  Enable full-length songs…
-                </ButtonItem>
-              </PanelSectionRow>
-            )}
             {shelf("playlists", "Playlists", lib.playlists)}
             {shelf("recent", "Recently Played", lib.recentlyPlayed)}
             {shelf("albums", "Albums", lib.albums)}

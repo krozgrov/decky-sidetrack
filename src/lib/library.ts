@@ -6,6 +6,7 @@
  * works even where MusicKit JS (full-length playback) can't load.
  */
 import { fetchNoCors } from "@decky/api";
+import { formatArtwork } from "./artwork";
 
 const API = "https://api.music.apple.com/v1";
 const TIMEOUT_MS = 20000;
@@ -46,8 +47,19 @@ async function get(path: string, t: Tokens): Promise<any> {
   return res.json();
 }
 
-export const artworkUrl = (art: any, size = 300): string =>
-  art?.url ? String(art.url).replace("{w}", String(size)).replace("{h}", String(size)) : "";
+/**
+ * Whether the saved sign-in still works. Only an explicit refusal from Apple (401/403)
+ * counts as expired: offline or a slow reply counts as fine, so nobody is asked to sign
+ * in again just because the Deck has no internet.
+ */
+export async function checkSignIn(t: Tokens): Promise<"ok" | "expired"> {
+  try {
+    await get("/me/storefront", t);
+    return "ok";
+  } catch (e) {
+    return e instanceof Error && e.message.includes("sign-in has expired") ? "expired" : "ok";
+  }
+}
 
 function toItem(r: any, kind: LibraryKind): LibraryItem {
   const a = r.attributes ?? {};
@@ -65,7 +77,7 @@ function toItem(r: any, kind: LibraryKind): LibraryItem {
     kind,
     title: a.name ?? "",
     subtitle,
-    artwork: artworkUrl(a.artwork ?? catalog?.artwork),
+    artwork: formatArtwork(a.artwork ?? catalog?.artwork),
     catalogId: a.playParams?.catalogId ?? (r.type === "songs" ? r.id : undefined),
     previewUrl: a.previews?.[0]?.url ?? catalog?.previews?.[0]?.url,
     duration: a.durationInMillis ? Math.round(a.durationInMillis / 1000) : undefined,
