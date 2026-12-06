@@ -50,7 +50,7 @@ If you find SideTracks useful, consider supporting development:
 
 # **Apple Music Features**
 
-- Play 30-second previews of any song, or of today's Top Songs. No account needed.
+- Play 30-second previews of any song, or of today's Top Songs. No Apple Music subscription needed.
 - Sign in with your Apple Music account to browse **your playlists, albums, artists and recently
   played** songs (see [Signing in to Apple Music](#signing-in-to-apple-music-optional))
 - With an Apple Music subscription, turn on **full-length songs** (see
