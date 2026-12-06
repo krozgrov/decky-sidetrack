@@ -133,6 +133,10 @@ SideTracks is an unofficial, independent project. It is not affiliated with, end
 sponsored by Apple Inc. Apple Music and Apple Podcasts are trademarks of Apple Inc., used here only
 to describe what SideTracks works with.
 
+SideTracks is built with the help of AI coding tools (Claude Code), with a human in the loop: every
+change is reviewed by a person, checked by automated tests and tried on a real Steam Deck before
+release.
+
 ---
 
 # Support
