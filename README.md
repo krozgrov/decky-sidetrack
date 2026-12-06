@@ -1,5 +1,7 @@
 # SideTracks
 
+<img src="docs/sidetracks-logo.png" alt="SideTracks logo" width="120" height="120">
+
 **Music and podcasts while you play.** SideTracks adds Apple Podcasts and Apple Music to your Steam
 Deck's Quick Access Menu (the `…` button), so you can listen without leaving your game.
 

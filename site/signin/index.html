@@ -8,11 +8,14 @@
        code and tokens is never sent, and nothing is sent to the Deck's http:// address. -->
   <meta name="referrer" content="strict-origin">
   <title>SideTracks · Sign in with Apple Music</title>
+  <link rel="icon" type="image/png" href="./sidetracks-icon.png">
+  <link rel="apple-music-app-icon" sizes="120x120" href="./sidetracks-icon.png">
   <style>
     :root { color-scheme: dark; }
     body { font-family: system-ui, -apple-system, sans-serif; background: #111; color: #eee; margin: 0;
            min-height: 100vh; display: grid; place-items: center; padding: 1.5rem; box-sizing: border-box; }
     main { max-width: 26rem; text-align: center; }
+    .app-icon { display: block; margin: 0 auto; border-radius: 1rem; }
     h1 { font-size: 1.4rem; margin-bottom: .25rem; }
     p { line-height: 1.45; opacity: .85; }
     button { font: inherit; font-weight: 600; border: 0; border-radius: .75rem; padding: .9rem 1.4rem;
@@ -24,6 +27,7 @@
 </head>
 <body>
 <main>
+  <img class="app-icon" src="./sidetracks-icon.png" alt="" width="72" height="72">
   <h1>SideTracks</h1>
   <p id="msg">Sign in with your Apple Account to see your Apple Music library on your Steam Deck.</p>
   <button id="go" disabled>Sign in with Apple Music</button>
