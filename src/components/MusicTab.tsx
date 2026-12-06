@@ -209,7 +209,7 @@ export function MusicTab({ onOpenSettings }: { onOpenSettings: () => void }) {
           <>
             <PanelSectionRow>
               <div style={{ fontSize: 12, opacity: 0.75 }}>
-                Sign in to see your playlists, albums and artists. Previews below work without an account.
+                Sign in to see your playlists, albums and artists.
               </div>
             </PanelSectionRow>
             <PanelSectionRow>
