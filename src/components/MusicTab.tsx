@@ -209,7 +209,7 @@ export function MusicTab({ onOpenSettings }: { onOpenSettings: () => void }) {
           <>
             <PanelSectionRow>
               <div style={{ fontSize: 12, opacity: 0.75 }}>
-                Sign in to see your playlists, albums and artists. Previews below don't need an Apple Music subscription.
+                Sign in to see your playlists, albums and artists.
               </div>
             </PanelSectionRow>
             <PanelSectionRow>
