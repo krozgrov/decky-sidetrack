@@ -76,11 +76,6 @@ Use the Now Playing controls at the top of SideTracks to pause, skip, seek and c
    **Developer mode**, then go to the **Developer** tab and choose **Install plugin from ZIP file**.
 3. Open the Quick Access Menu again and find **SideTracks** in the Decky tab.
 
-## Updating from an older version
-
-If you have the old plugin (called Sidetrack, or Apple Music before 0.3.0), uninstall it from Decky
-first. Your library, resume points and sign-in carry over.
-
 ---
 
 # **Configuration**
